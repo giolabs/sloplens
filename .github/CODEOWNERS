@@ -1,8 +1,8 @@
-# Every change needs a maintainer's review. These paths run on users' machines
-# or publish artifacts, so they are listed explicitly to make that obvious.
-*                   @lucasgio
-/.github/           @lucasgio
-/plugin/            @lucasgio
-/action.yml         @lucasgio
-/Cargo.toml         @lucasgio
-/Cargo.lock         @lucasgio
+# Every change needs a review from one of the code owners. These paths run on
+# users' machines or publish artifacts, so they are listed explicitly.
+*                   @lucasgio @giolabsuydev
+/.github/           @lucasgio @giolabsuydev
+/plugin/            @lucasgio @giolabsuydev
+/action.yml         @lucasgio @giolabsuydev
+/Cargo.toml         @lucasgio @giolabsuydev
+/Cargo.lock         @lucasgio @giolabsuydev
