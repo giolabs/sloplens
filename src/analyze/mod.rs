@@ -165,8 +165,9 @@ fn scan_tree(tree: &Tree, src: &str) -> (Vec<Comment>, HashSet<usize>, HashSet<u
     while let Some(n) = stack.pop() {
         let kind = n.kind();
         let (sr, er) = (n.start_position().row + 1, n.end_position().row + 1);
-        if LITERAL_KINDS.contains(&kind) && er > sr + 1 {
-            literal_rows.extend(sr + 1..er);
+        if LITERAL_KINDS.contains(&kind) && er > sr {
+            // every row after the first starts inside the literal, including the closing one
+            literal_rows.extend(sr + 1..=er);
         }
         if COMMENT_KINDS.contains(&kind) {
             push_comment(n, src, &mut comments);
@@ -311,7 +312,7 @@ fn literal_rules(fc: &FileCtx, out: &mut Vec<Finding>) {
             out.push(Finding::new(fc.path, ln, 1, RuleId::SL003, "Markdown fence in source code"));
         } else if fc.code_lines.contains_key(&ln)
             && text::RX_CHAT.is_match(t)
-            && !t.starts_with(['\'', '"', '`'])
+            && !t.contains(['"', '`'])
             && !t.contains([';', '{', '}', '(', ')', '='])
         {
             out.push(Finding::new(fc.path, ln, 1, RuleId::SL002, format!("Chat prose in code: \"{}\"", clip(t, 60))));

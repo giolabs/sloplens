@@ -2,12 +2,16 @@
 //! TypeScript/JavaScript and Python.
 
 pub mod analyze;
+pub mod baseline;
 pub mod config;
 pub mod context;
 pub mod git;
 pub mod hooks;
+pub mod mdreport;
 pub mod report;
+pub mod ruledocs;
 pub mod rules;
+pub mod saved;
 pub mod score;
 pub mod text;
 
@@ -147,9 +151,7 @@ pub fn run_scan(paths: &[PathBuf], root: &Path, cfg: &Config, filter: &LineFilte
     let mut ctx = Context::new(root);
     let mut analyses = BTreeMap::new();
     for f in &files {
-        let Ok(src) = std::fs::read_to_string(f) else {
-            continue;
-        };
+        let Ok(src) = std::fs::read_to_string(f) else { continue };
         let key = f.to_string_lossy().to_string();
         if let Some(a) = analyze::analyze_file(&key, &src, &mut ctx) {
             analyses.insert(key, a);
@@ -160,43 +162,66 @@ pub fn run_scan(paths: &[PathBuf], root: &Path, cfg: &Config, filter: &LineFilte
             a.findings.push(f);
         }
     }
+    let mut baseline = load_baseline(root, cfg);
+    analyses
+        .into_values()
+        .map(|a| {
+            let keep_lines =
+                filter.as_ref().and_then(|m| Path::new(&a.path).canonicalize().ok().and_then(|c| m.get(&c).cloned()));
+            let kept = keep_findings(&a, root, cfg, keep_lines.as_ref(), baseline.as_mut());
+            let loc = keep_lines.as_ref().map(|k| k.len().max(1)).unwrap_or(a.loc);
+            let score = score::score(kept.iter().map(|f| f.weight).sum(), loc);
+            FileReport { path: a.path, lang: a.lang.short(), loc, score, findings: kept }
+        })
+        .collect()
+}
 
-    let mut reports = Vec::new();
-    for (key, a) in analyses {
-        let keep_lines =
-            filter.as_ref().and_then(|m| Path::new(&key).canonicalize().ok().and_then(|c| m.get(&c).cloned()));
-        let is_test = is_test_path(&key);
-        let mut seen = HashSet::new();
-        let mut kept: Vec<Finding> = Vec::new();
-        for mut f in a.findings {
-            if cfg.ignored(f.rule) || suppressed(&a.lines, &f) || (is_test && TEST_SKIP.contains(&f.rule)) {
-                continue;
-            }
-            if let Some(k) = &keep_lines
-                && f.rule != RuleId::SL045
-                && !k.contains(&f.line)
-            {
-                continue;
-            }
-            if !seen.insert((f.line, f.rule)) {
-                continue;
-            }
-            match cfg.severity_override(f.rule) {
-                Some(None) => continue, // "off"
-                Some(Some(s)) => f.severity = s,
-                None => {}
-            }
-            if let Some(w) = cfg.weight_override(f.rule) {
-                f.weight = w;
-            }
-            kept.push(f);
-        }
-        kept.sort_by_key(|f| (f.line, f.col));
-        let loc = keep_lines.as_ref().map(|k| k.len().max(1)).unwrap_or(a.loc);
-        let score = score::score(kept.iter().map(|f| f.weight).sum(), loc);
-        reports.push(FileReport { path: key, lang: a.lang.short(), loc, score, findings: kept });
+/// The project baseline, unless disabled; a broken file is reported and skipped.
+fn load_baseline(root: &Path, cfg: &Config) -> Option<baseline::Baseline> {
+    if cfg.no_baseline {
+        return None;
     }
-    reports
+    let path = root.join(cfg.baseline.as_deref().unwrap_or(baseline::DEFAULT_PATH));
+    baseline::Baseline::load(&path).unwrap_or_else(|e| {
+        eprintln!("sloplens: {e}; ignoring the baseline");
+        None
+    })
+}
+
+/// Apply suppressions, test-code exemptions, the diff filter, the baseline and config overrides.
+fn keep_findings(
+    a: &analyze::Analysis,
+    root: &Path,
+    cfg: &Config,
+    keep_lines: Option<&HashSet<usize>>,
+    mut baseline: Option<&mut baseline::Baseline>,
+) -> Vec<Finding> {
+    let is_test = is_test_path(&a.path);
+    let rel_file = rel(Path::new(&a.path), root);
+    let mut seen = HashSet::new();
+    let mut kept = Vec::new();
+    for f in &a.findings {
+        let excluded = cfg.ignored(f.rule) || suppressed(&a.lines, f) || (is_test && TEST_SKIP.contains(&f.rule));
+        let outside_diff = keep_lines.is_some_and(|k| f.rule != RuleId::SL045 && !k.contains(&f.line));
+        if excluded || outside_diff || !seen.insert((f.line, f.rule)) {
+            continue;
+        }
+        if baseline.as_deref_mut().is_some_and(|b| b.absorbs(&rel_file, f, &a.lines)) {
+            continue;
+        }
+        let mut f = f.clone();
+        match cfg.severity_override(f.rule) {
+            Some(None) => continue, // "off"
+            Some(Some(s)) => f.severity = s,
+            None => {}
+        }
+        if let Some(w) = cfg.weight_override(f.rule) {
+            f.weight = w;
+        }
+        kept.push(f);
+    }
+    kept.sort_by_key(|f| (f.line, f.col));
+    kept
 }
 
 pub struct Summary {
@@ -207,6 +232,8 @@ pub struct Summary {
     pub errors: usize,
     pub warnings: usize,
     pub weighted_points: u32,
+    /// Weighted points that come from errors (the rest come from warnings).
+    pub error_points: u32,
     pub by_rule: Vec<(RuleId, usize)>,
     pub by_category: Vec<(rules::Category, u32)>,
 }
@@ -234,6 +261,7 @@ pub fn summarize(reports: &[FileReport]) -> Summary {
         errors: all.iter().filter(|f| f.severity == Severity::Error).count(),
         warnings: all.iter().filter(|f| f.severity == Severity::Warning).count(),
         weighted_points: points,
+        error_points: all.iter().filter(|f| f.severity == Severity::Error).map(|f| f.weight).sum(),
         by_rule,
         by_category,
     }

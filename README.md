@@ -59,18 +59,53 @@ sloplens --max-score 25           # exit 1 when the score is above 25
 sloplens --format json            # machine-readable, with a fix per finding
 sloplens --format markdown        # for PR comments and job summaries
 sloplens --format sarif           # GitHub code scanning
+sloplens --format report --save   # full report, saved to .sloplens/reports/<branch>.md
+sloplens --explain SL010          # what a code means, why it matters, how to fix it
+sloplens --write-baseline         # freeze the slop the repo already has
 sloplens --list-rules             # rule catalogue
+sloplens --help                   # what sloplens is, with examples
 ```
+
+### Report
+
+`--format report` writes one Markdown document per run:
+
+- the Slop Score with its band and the project threshold
+- where the slop is, by category
+- each error with its location, why it matters, how to fix it and a fixed example
+- warnings, the linter rules that prevent each finding, and the rules missing from your `CLAUDE.md`
+- next steps, with the score you get once the errors are fixed
+
+A rule counts as covered when `CLAUDE.md` (or `.claude/CLAUDE.md`) mentions its code, for example `(SL010)`.
+
+With `--save` the report is also written to `.sloplens/reports/<branch>.md` (`feature/login` becomes `feature-login.md`). sloplens creates `.sloplens/.gitignore`, so reports never end up in a commit.
+
+### Baseline
+
+On an existing codebase, `sloplens --write-baseline` writes `.sloplens-baseline.json` with a fingerprint of every current finding. Commit it: from then on, only new slop counts, locally, in the hooks and in CI. Findings are matched by file, rule and the normalized text of the line, so they survive edits elsewhere in the file. `--no-baseline` shows everything again.
 
 Exit codes: `0` ok, `1` errors found or score above `--max-score`, `2` usage or configuration error.
 
 ## Claude Code plugin
 
-The plugin adds two hooks and a skill:
+The plugin adds two hooks and a set of commands:
 
 - **PostToolUse** on `Edit|Write|MultiEdit`: when the edited file has slop errors, the agent gets the findings and the fix for each, and corrects them while it still has the context.
 - **Stop**: before the agent can finish, sloplens scores the whole diff against `HEAD` (new files included). Above the threshold, the agent keeps working until the score drops. A retry that does not improve the score is let through, so the session never loops.
-- **Skill** `sloplens`: audit, clean up, or set up the gate in CI on request.
+
+| Command | What it does |
+| --- | --- |
+| `/sloplens:review [path]` | Full report with explanations, fixes and CLAUDE.md rules, in your language; saved to `.sloplens/reports/` |
+| `/sloplens:fix [errors\|warnings\|SL010\|path]` | Fixes findings until the score is under the threshold, then runs the tests |
+| `/sloplens:explain SL010` | What a code means, and why it fired in your code |
+| `/sloplens:init` | Interactive setup in the console: threshold, baseline, pre-commit, GitHub Action, CLAUDE.md rules |
+| `/sloplens:status` | One line: score of your changes, threshold, version |
+| `/sloplens:baseline` | Freezes existing slop so only new slop counts |
+| `/sloplens:trend` | How the score of the branch evolved, from saved reports |
+| `/sloplens:pr [base]` | Quality section for a pull request description |
+| `/sloplens:help` | What sloplens is and how it works |
+
+You can also ask in plain language, for example "review my changes for slop"; Claude runs `/sloplens:review`.
 
 Install the binary first, then in a Claude Code session:
 
@@ -181,9 +216,13 @@ The constant 160 is calibrated so that mature, human-written code lands in the *
   "exclude": ["scripts/legacy/**"],
   "ignore": ["generic-name"],
   "severity": { "explicit-any": "error", "long-function": "off" },
-  "weights": { "duplicate-block": 2 }
+  "weights": { "duplicate-block": 2 },
+  "baseline": ".sloplens-baseline.json",
+  "reports": { "dir": ".sloplens/reports", "history": false }
 }
 ```
+
+`reports.history` also keeps a dated copy of every saved report in `<dir>/<branch>/`, which `/sloplens:trend` reads. Set `reports.dir` to a tracked folder such as `docs/sloplens` to commit reports instead.
 
 `.gitignore` is respected, and `node_modules`, `dist`, `build`, `.venv`, `*.d.ts` and minified files are always skipped.
 

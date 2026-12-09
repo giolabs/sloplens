@@ -16,6 +16,20 @@ pub struct Config {
     pub severity: HashMap<String, String>,
     /// rule -> weight
     pub weights: HashMap<String, u32>,
+    /// Where `--save` writes reports, and whether it keeps dated copies.
+    pub reports: ReportsConfig,
+    /// Baseline file, relative to the project root (default `.sloplens-baseline.json`).
+    pub baseline: Option<String>,
+    /// Set by `--no-baseline`; never read from the file.
+    #[serde(skip)]
+    pub no_baseline: bool,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ReportsConfig {
+    pub dir: Option<String>,
+    pub history: bool,
 }
 
 impl Config {

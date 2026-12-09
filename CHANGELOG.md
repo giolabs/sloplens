@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `--format report`: a full Markdown report with the score, bands, categories, each error explained with a fixed example, warnings, linter rules and the rules missing from `CLAUDE.md`.
+- `--save` writes the report to `.sloplens/reports/<branch>.md`, kept out of git; `reports.dir` and `reports.history` in `.sloplens.json`.
+- `--write-baseline` and `.sloplens-baseline.json`, so only new slop counts on an existing codebase; `--no-baseline`.
+- `--explain <rule>` with why it matters, a slop and a fixed example, and the rule for `CLAUDE.md`.
+- `--help` explains what sloplens is, with examples.
+- Claude Code commands: `/sloplens:review`, `fix`, `explain`, `init` (interactive), `status`, `baseline`, `trend`, `pr` and `help`.
+
+### Fixed
+
+- The closing line of a multi-line string no longer counts as code.
+- Chat prose detection skips lines that contain a string literal.
+
 ## [0.1.0] - 2026-12-09
 
 ### Added
