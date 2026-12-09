@@ -737,4 +737,4 @@ pub fn total(items: &[Item]) -> u64 {
 
 ---
 
-The runnable examples were checked against sloplens 0.1.0: each "Slop" snippet triggers its rule and each "Fixed" snippet does not. SL045, SL053, SL060 and SL070 need a whole file, several files or a manifest, so their examples are described instead.
+The runnable examples were checked against sloplens 0.2.0: each "Slop" snippet triggers its rule and each "Fixed" snippet does not. SL045, SL053, SL060 and SL070 need a whole file, several files or a manifest, so their examples are described instead.

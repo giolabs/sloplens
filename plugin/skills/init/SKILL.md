@@ -58,7 +58,7 @@ List the files you will create or change in one short list and ask for a final y
         - uses: actions/checkout@v4
           with:
             fetch-depth: 0
-        - uses: giolabs/sloplens@v0.1.0
+        - uses: giolabs/sloplens@v0.2.0
           with:
             max-score: <threshold>
   ```
