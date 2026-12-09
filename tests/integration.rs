@@ -222,3 +222,70 @@ fn sarif_output_is_valid_shape() {
     assert_eq!(v["version"], "2.1.0");
     assert!(!v["runs"][0]["results"].as_array().unwrap().is_empty());
 }
+
+#[test]
+fn report_format_has_every_section_and_saves_per_branch() {
+    let dir = workspace("ts-sloppy");
+    git(&dir, &["init", "-q"]);
+    git(&dir, &["checkout", "-q", "-b", "feature/login"]);
+    std::fs::write(dir.join("CLAUDE.md"), "# Rules\n\n- Every TODO references a ticket. (SL043)\n").unwrap();
+    let (code, out) = sloplens(&[".", "--format", "report", "--save"], &dir, None);
+    assert_eq!(code, 1);
+    for section in [
+        "# 🔍 sloplens report",
+        "## Slop Score:",
+        "## Where the slop is",
+        "## 🔴 Errors",
+        "**Why it matters:**",
+        "## 🟡 Warnings",
+        "## 🛠 Enable these linter rules",
+        "## 📋 Suggested rules for CLAUDE.md",
+        "## ✅ Next steps",
+    ] {
+        assert!(out.contains(section), "missing {section}");
+    }
+    let saved = dir.join(".sloplens/reports/feature-login.md");
+    assert_eq!(std::fs::read_to_string(&saved).unwrap().trim(), out.trim());
+    assert_eq!(std::fs::read_to_string(dir.join(".sloplens/.gitignore")).unwrap().lines().last(), Some("*"));
+}
+
+#[test]
+fn claude_md_rules_skip_codes_already_mentioned() {
+    let dir = workspace("rs-sloppy");
+    std::fs::write(dir.join("CLAUDE.md"), "- Never swallow errors (SL010).\n").unwrap();
+    let (_, out) = sloplens(&[".", "--format", "report"], &dir, None);
+    let section = out.split("## 📋 Suggested rules for CLAUDE.md").nth(1).unwrap();
+    assert!(section.contains("**Already covered:** SL010."), "{section}");
+    assert!(!section.split("```").nth(1).unwrap().contains("(SL010"), "{section}");
+}
+
+#[test]
+fn baseline_freezes_existing_findings() {
+    let dir = workspace("py-sloppy");
+    let (code, _) = sloplens(&["--write-baseline"], &dir, None);
+    assert_eq!(code, 0);
+    assert!(dir.join(".sloplens-baseline.json").exists());
+    let (code, v) = scan_json(&dir);
+    assert_eq!(code, 0, "{v}");
+    assert_eq!(v["summary"]["score"].as_f64(), Some(0.0));
+    let file = dir.join("app/service.py");
+    let src = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, format!("{src}\n\ndef later():\n    try:\n        run()\n    except:\n        pass\n"))
+        .unwrap();
+    let hit = rules_hit(&scan_json(&dir).1);
+    assert!(hit.contains(&"SL011".to_string()), "new slop must still count: {hit:?}");
+    let (_, out) = sloplens(&[".", "--format", "json", "--no-baseline"], &dir, None);
+    let all: Value = serde_json::from_str(&out).unwrap();
+    assert!(all["summary"]["errors"].as_u64().unwrap() > 3);
+}
+
+#[test]
+fn explain_prints_a_rule_and_rejects_unknown_codes() {
+    let dir = workspace("ts-clean");
+    let (code, out) = sloplens(&["--explain", "swallowed-error"], &dir, None);
+    assert_eq!(code, 0);
+    assert!(out.starts_with("# SL010 · swallowed-error"));
+    assert!(out.contains("**Rule for CLAUDE.md:**"));
+    let (code, _) = sloplens(&["--explain", "SL999"], &dir, None);
+    assert_eq!(code, 2);
+}

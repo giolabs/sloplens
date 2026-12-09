@@ -2,7 +2,7 @@
   "name": "sloplens",
   "displayName": "sloplens",
   "version": "0.1.0",
-  "description": "Blocks AI slop while Claude Code writes it: a deterministic linter with a 0-100 Slop Score that runs on every edit and before a task can close.",
+  "description": "Blocks AI slop while Claude Code writes it: a deterministic linter with a 0-100 Slop Score that runs on every edit and before a task can close, plus /sloplens commands for reports, fixes and setup.",
   "author": {
     "name": "Giolabs",
     "url": "https://github.com/giolabs"
@@ -10,5 +10,14 @@
   "homepage": "https://github.com/giolabs/sloplens",
   "repository": "https://github.com/giolabs/sloplens",
   "license": "MIT OR Apache-2.0",
-  "keywords": ["linter", "code-quality", "ai-slop", "hooks", "typescript", "python", "rust"]
+  "keywords": [
+    "linter",
+    "code-quality",
+    "ai-slop",
+    "hooks",
+    "code-review",
+    "typescript",
+    "python",
+    "rust"
+  ]
 }

@@ -1,8 +1,9 @@
 use clap::{Parser, ValueEnum};
 use sloplens::config::Config;
+use sloplens::mdreport::{self, ReportCtx};
 use sloplens::report::{self, Style};
-use sloplens::rules::RULES;
-use sloplens::{Summary, git, hooks, run_scan, summarize};
+use sloplens::rules::{RULES, parse_rule};
+use sloplens::{FileReport, Summary, baseline, git, hooks, run_scan, saved, summarize};
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -13,6 +14,8 @@ enum Format {
     Json,
     Markdown,
     Sarif,
+    /// Full Markdown report with explanations, fixes and CLAUDE.md rules
+    Report,
 }
 
 #[derive(Clone, Copy, ValueEnum, PartialEq)]
@@ -28,9 +31,29 @@ enum Hook {
     Stop,
 }
 
-/// Deterministic AI-slop linter with a 0-100 Slop Score for TypeScript/JavaScript and Python.
+const ABOUT: &str = "Deterministic AI-slop linter with a 0-100 Slop Score for TypeScript, JavaScript, Python and Rust.";
+
+const LONG_ABOUT: &str = "\
+sloplens finds the code that compiles and passes tests but nobody would write by hand: \
+swallowed errors, type escapes, comments that restate the code, stubs, pass-through \
+wrappers, duplicated blocks, hallucinated dependencies and chat text left in the source.
+
+Every finding has a code (SL001-SL080). The Slop Score weighs findings per thousand \
+lines: 0-10 clean, 10-25 low, 25-50 moderate, 50-75 high, 75-100 critical.";
+
+const AFTER_HELP: &str = "\
+Examples:
+  sloplens                              scan the current directory
+  sloplens --diff origin/main           only lines this branch added
+  sloplens --staged --max-score 25      pre-commit gate
+  sloplens --format report --save       full report, saved to .sloplens/reports/<branch>.md
+  sloplens --explain SL010              what a code means and how to fix it
+  sloplens --write-baseline             freeze existing findings; only new slop counts
+
+Docs: https://github.com/giolabs/sloplens · Codes: https://github.com/giolabs/sloplens/blob/main/docs/rules.md";
+
 #[derive(Parser)]
-#[command(name = "sloplens", version, about)]
+#[command(name = "sloplens", version, about = ABOUT, long_about = LONG_ABOUT, after_help = AFTER_HELP)]
 struct Cli {
     /// Files or directories to scan
     #[arg(default_value = ".")]
@@ -57,6 +80,18 @@ struct Cli {
     config: Option<PathBuf>,
     #[arg(long)]
     no_color: bool,
+    /// Also save the full report to .sloplens/reports/<branch>.md (see "reports" in .sloplens.json)
+    #[arg(long)]
+    save: bool,
+    /// Write every current finding to the baseline file, then exit
+    #[arg(long, conflicts_with_all = ["diff", "staged"])]
+    write_baseline: bool,
+    /// Ignore the baseline file for this run
+    #[arg(long)]
+    no_baseline: bool,
+    /// Explain a rule by code or name (e.g. SL010 or swallowed-error), then exit
+    #[arg(long, value_name = "RULE")]
+    explain: Option<String>,
     /// Claude Code hook mode (reads the hook JSON from stdin)
     #[arg(long, value_enum)]
     hook: Option<Hook>,
@@ -72,17 +107,16 @@ fn main() -> ExitCode {
         print_rules(cli.format);
         return ExitCode::SUCCESS;
     }
-    match cli.hook {
-        Some(Hook::PostToolUse) => ExitCode::from(hooks::post_tool_use(&root) as u8),
-        Some(Hook::Stop) => ExitCode::from(hooks::stop(&root, cli.max_score) as u8),
-        None => match scan(&cli, &root) {
-            Ok(code) => code,
-            Err(e) => {
-                eprintln!("sloplens: {e}");
-                ExitCode::from(2)
-            }
-        },
-    }
+    let result = match (&cli.explain, cli.hook) {
+        (Some(name), _) => explain(name),
+        (None, Some(Hook::PostToolUse)) => Ok(ExitCode::from(hooks::post_tool_use(&root) as u8)),
+        (None, Some(Hook::Stop)) => Ok(ExitCode::from(hooks::stop(&root, cli.max_score) as u8)),
+        (None, None) => scan(&cli, &root),
+    };
+    result.unwrap_or_else(|e| {
+        eprintln!("sloplens: {e}");
+        ExitCode::from(2)
+    })
 }
 
 /// A single directory argument is the root; otherwise the Claude project dir or the cwd.
@@ -107,26 +141,61 @@ fn print_rules(format: Format) {
     }
 }
 
+fn explain(name: &str) -> Result<ExitCode, String> {
+    let id = parse_rule(name).ok_or_else(|| format!("unknown rule \"{name}\"; see `sloplens --list-rules`"))?;
+    print!("{}", mdreport::explain(id));
+    Ok(ExitCode::SUCCESS)
+}
+
 fn scan(cli: &Cli, root: &Path) -> Result<ExitCode, String> {
-    let cfg = Config::load(root, cli.config.as_deref())?;
+    let mut cfg = Config::load(root, cli.config.as_deref())?;
+    cfg.no_baseline = cli.no_baseline || cli.write_baseline;
     let filter = if cli.diff.is_some() || cli.staged {
         Some(git::added_lines(root, cli.diff.as_deref(), cli.staged, false)?)
     } else {
         None
     };
     let reports = run_scan(&cli.paths, root, &cfg, &filter);
+    if cli.write_baseline {
+        let path = root.join(cfg.baseline.as_deref().unwrap_or(baseline::DEFAULT_PATH));
+        let n = baseline::Baseline::write(&path, &reports, root)?;
+        eprintln!("sloplens: froze {n} findings in {}; commit it so CI uses it", path.display());
+        return Ok(ExitCode::SUCCESS);
+    }
     let summary = summarize(&reports);
+    let full_report = || mdreport::report(&reports, &summary, &report_ctx(cli, &cfg, root));
     let out = match cli.format {
         Format::Json => report::json_report(&reports, &summary, root),
         Format::Markdown => report::markdown(&reports, &summary, root),
         Format::Sarif => report::sarif(&reports, root),
-        Format::Stylish => {
-            let color = !cli.no_color && std::env::var_os("NO_COLOR").is_none() && std::io::stdout().is_terminal();
-            report::stylish(&reports, &summary, root, cli.quiet, &Style::new(color))
-        }
+        Format::Report => full_report(),
+        Format::Stylish => stylish(cli, &reports, &summary, root),
     };
     println!("{out}");
+    if cli.save {
+        let path = saved::save(root, &cfg, &full_report())?;
+        eprintln!("sloplens: report saved to {}", path.display());
+    }
     Ok(if failed(cli, &cfg, &summary) { ExitCode::FAILURE } else { ExitCode::SUCCESS })
+}
+
+fn stylish(cli: &Cli, reports: &[FileReport], summary: &Summary, root: &Path) -> String {
+    let color = !cli.no_color && std::env::var_os("NO_COLOR").is_none() && std::io::stdout().is_terminal();
+    report::stylish(reports, summary, root, cli.quiet, &Style::new(color))
+}
+
+fn report_ctx<'a>(cli: &Cli, cfg: &Config, root: &'a Path) -> ReportCtx<'a> {
+    let scope = match (&cli.diff, cli.staged) {
+        (Some(base), _) => format!("changes since `{base}`"),
+        (None, true) => "staged changes".into(),
+        (None, false) if cli.paths == [PathBuf::from(".")] => "the whole project".into(),
+        (None, false) => {
+            let paths: Vec<String> = cli.paths.iter().map(|p| format!("`{}`", p.display())).collect();
+            paths.join(", ")
+        }
+    };
+    let claude_md = ["CLAUDE.md", ".claude/CLAUDE.md"].iter().find_map(|n| std::fs::read_to_string(root.join(n)).ok());
+    ReportCtx { root, scope, threshold: cli.max_score.or(cfg.max_score).unwrap_or(25.0), claude_md }
 }
 
 fn failed(cli: &Cli, cfg: &Config, summary: &Summary) -> bool {

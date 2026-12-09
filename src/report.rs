@@ -67,7 +67,7 @@ fn hotspots(reports: &[FileReport]) -> Vec<&FileReport> {
     v
 }
 
-fn category_shares(summary: &Summary) -> Vec<(&'static str, u32)> {
+pub fn category_shares(summary: &Summary) -> Vec<(&'static str, u32)> {
     let total = summary.weighted_points.max(1);
     summary.by_category.iter().map(|(c, w)| (c.label(), (100 * w + total / 2) / total)).collect()
 }
