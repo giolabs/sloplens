@@ -42,7 +42,7 @@ Use the "False positive or missed slop" issue form with the rule ID, a minimal s
 2. Implement it in `src/analyze/python.rs`, `src/analyze/typescript.rs`, `src/analyze/rust.rs`, or `src/analyze/mod.rs` when it is shared.
 3. Add a case to a sloppy fixture in `tests/fixtures/` and assert it in `tests/integration.rs`. The clean fixtures must still score 0.
 4. Run sloplens on a couple of mature human-written repositories and check the rule does not flood them. Put the numbers in the pull request.
-5. Regenerate `docs/rules.md` from `sloplens --list-rules --format json` and update the table in the README.
+5. Document the rule in `docs/rules.md` with a "Slop" and a "Fixed" example (check that the first triggers the rule and the second does not), and add its row to the table in the README.
 
 Weights move the score. Errors are reserved for findings with no legitimate reading; anything that needs judgement is a warning.
 
