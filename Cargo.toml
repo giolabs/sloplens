@@ -2,7 +2,7 @@
 name = "sloplens"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.90"
 description = "Deterministic AI-slop linter with a 0-100 Slop Score for TypeScript/JavaScript and Python, plus Claude Code hooks"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/giolabs/sloplens"

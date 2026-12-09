@@ -44,7 +44,7 @@ sloplens turns those findings into a gate: it measures slop per thousand lines, 
 cargo install --git https://github.com/giolabs/sloplens
 ```
 
-Prebuilt binaries for Linux, macOS and Windows are attached to each [release](https://github.com/giolabs/sloplens/releases). From source: `cargo build --release` (Rust 1.88+).
+Prebuilt binaries for Linux, macOS and Windows are attached to each [release](https://github.com/giolabs/sloplens/releases). From source: `cargo build --release` (Rust 1.90+).
 
 ## Usage
 

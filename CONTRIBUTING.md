@@ -19,7 +19,7 @@ cargo fmt
 cargo clippy --all-targets -- -D warnings
 ```
 
-CI runs the same checks on Linux, macOS and Windows, plus a build on the minimum supported Rust version (1.88).
+CI runs the same checks on Linux, macOS and Windows, plus a build on the minimum supported Rust version (1.90).
 
 ## Adding or changing a rule
 
