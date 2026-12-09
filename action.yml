@@ -1,0 +1,65 @@
+name: sloplens
+description: Score the AI slop a pull request adds (0-100) and fail above a threshold
+author: Giolabs
+branding:
+  icon: filter
+  color: orange
+
+inputs:
+  version:
+    description: Release tag to download (e.g. v0.1.0), or "latest"
+    default: latest
+  base:
+    description: Git ref to diff against. Defaults to the pull request base branch.
+    default: ""
+  max-score:
+    description: Fail when the diff's Slop Score is above this value
+    default: "25"
+  format:
+    description: "Report format written to the job summary: markdown or stylish"
+    default: markdown
+  sarif:
+    description: Also write sloplens.sarif for GitHub code scanning
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Download sloplens
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        case "${{ runner.os }}-${{ runner.arch }}" in
+          Linux-X64) target=x86_64-unknown-linux-gnu ;;
+          Linux-ARM64) target=aarch64-unknown-linux-gnu ;;
+          macOS-X64) target=x86_64-apple-darwin ;;
+          macOS-ARM64) target=aarch64-apple-darwin ;;
+          *) echo "::error::unsupported runner ${{ runner.os }}-${{ runner.arch }}"; exit 1 ;;
+        esac
+        if [ "$VERSION" = "latest" ]; then
+          url="https://github.com/giolabs/sloplens/releases/latest/download/sloplens-$target.tar.gz"
+        else
+          url="https://github.com/giolabs/sloplens/releases/download/$VERSION/sloplens-$target.tar.gz"
+        fi
+        dir="$RUNNER_TEMP/sloplens"
+        mkdir -p "$dir"
+        curl -fsSL "$url" -o "$dir/s.tar.gz"
+        curl -fsSL "$url.sha256" -o "$dir/s.sha256"
+        (cd "$dir" && echo "$(cut -d' ' -f1 s.sha256)  s.tar.gz" | shasum -a 256 -c -)
+        tar xzf "$dir/s.tar.gz" -C "$dir" --strip-components=1
+        echo "$dir" >> "$GITHUB_PATH"
+    - name: Run sloplens on the diff
+      shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        MAX: ${{ inputs.max-score }}
+        FORMAT: ${{ inputs.format }}
+        SARIF: ${{ inputs.sarif }}
+        DEFAULT_BASE: ${{ github.base_ref }}
+      run: |
+        base="${BASE:-origin/$DEFAULT_BASE}"
+        if [ "$SARIF" = "true" ]; then
+          sloplens --diff "$base" --format sarif > sloplens.sarif || true
+        fi
+        sloplens --diff "$base" --format "$FORMAT" --no-color --max-score "$MAX" >> "$GITHUB_STEP_SUMMARY"

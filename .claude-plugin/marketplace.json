@@ -1,0 +1,15 @@
+{
+  "name": "sloplens",
+  "description": "sloplens: deterministic AI-slop linter and Claude Code hooks",
+  "owner": {
+    "name": "Giolabs",
+    "url": "https://github.com/giolabs"
+  },
+  "plugins": [
+    {
+      "name": "sloplens",
+      "source": "./plugin",
+      "description": "Blocks AI slop on every edit and before a task can close, with a 0-100 Slop Score."
+    }
+  ]
+}

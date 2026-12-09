@@ -1,0 +1,28 @@
+{
+  "description": "sloplens: block AI slop on each edit and before the agent closes a task",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/scripts/sloplens-run --hook post-tool-use",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/scripts/sloplens-run --hook stop",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,214 @@
+# sloplens
+
+**A deterministic linter for AI slop, with a 0–100 Slop Score.** It catches the code that compiles and passes tests but nobody would write by hand: swallowed errors, `as any`, comments that restate the code, stubs, pass-through wrappers, duplicated blocks, hallucinated dependencies, and chat text left in the source.
+
+It runs on TypeScript, JavaScript and Python, parses them with [tree-sitter](https://tree-sitter.github.io/), reports like ESLint, and ships as a **Claude Code plugin** whose hooks make the agent fix its own slop before a task can close.
+
+```text
+src/order.service.ts  score 82.6
+     6:1   error    Chat residue: "Here's the updated OrderService with improved error handling"  SL002/chat-residue
+    27:12  error    "as any" disables type checking  SL020/type-escape
+    30:9   warning  "findOrder" only forwards to "this.getOrder"  SL050/pass-through-wrapper
+    38:7   error    catch only logs and carries on  SL010/swallowed-error
+    56:3   error    Elision: "... rest of the methods unchanged"  SL001/elision-comment
+
+✖ 23 problems (10 errors, 13 warnings)
+
+Slop Score: 82.6/100 (critical)  █████████████████████████░░░░░
+1 files · 55 lines of code · 84 weighted points
+
+Where the slop is
+  AI artifacts          26%  █████░░░░░░░░░░░░░░░
+  Types                 21%  ████░░░░░░░░░░░░░░░░
+  Error handling        17%  ███░░░░░░░░░░░░░░░░░
+
+Linter insights: enable these rules to prevent it
+  SL020 type-escape ×3  →  @typescript-eslint/no-explicit-any, ban-ts-comment, no-unsafe-*
+  SL010 swallowed-error ×2  →  eslint no-empty · ruff S110, BLE001, SIM105
+```
+
+## Why
+
+Asking a model to write cleaner code does not remove slop; a check that fails does.
+
+- In a study of agent-written code, prompt specificity had no significant effect on any smell category, while total lines of code correlated with architectural smells at ρ = 0.94 ([Zhu, Tsantalis & Rigby, 2026](https://arxiv.org/html/2605.02741v1)).
+- LLM-generated code shows 63% more code smells than professionally written reference solutions on average ([Paul, Zhu & Bayley, 2025](https://arxiv.org/abs/2510.03029v1)).
+- About 20% of packages recommended in 576,000 generated samples did not exist, a supply-chain risk known as slopsquatting ([CSO Online](https://www.csoonline.com/article/3961304/ai-hallucinations-lead-to-a-new-cyber-threat-slopsquatting.html)).
+- GitClear's vendor data reports duplicated blocks rising and refactoring falling as AI assistants spread ([GitClear](https://www.gitclear.com/ai_assistant_code_quality_2025_research)).
+
+sloplens turns those findings into a gate: it measures slop per thousand lines, normalizes it to a score, and fails when the score of a diff crosses a threshold.
+
+## Install
+
+```bash
+cargo install --git https://github.com/giolabs/sloplens
+```
+
+Prebuilt binaries for Linux, macOS and Windows are attached to each [release](https://github.com/giolabs/sloplens/releases). From source: `cargo build --release` (Rust 1.88+).
+
+## Usage
+
+```bash
+sloplens                          # scan the current directory
+sloplens src/                     # scan a folder
+sloplens --diff origin/main       # only lines this branch added
+sloplens --staged                 # only staged lines (pre-commit)
+sloplens --max-score 25           # exit 1 when the score is above 25
+sloplens --format json            # machine-readable, with a fix per finding
+sloplens --format markdown        # for PR comments and job summaries
+sloplens --format sarif           # GitHub code scanning
+sloplens --list-rules             # rule catalogue
+```
+
+Exit codes: `0` ok, `1` errors found or score above `--max-score`, `2` usage or configuration error.
+
+## Claude Code plugin
+
+The plugin adds two hooks and a skill:
+
+- **PostToolUse** on `Edit|Write|MultiEdit`: when the edited file has slop errors, the agent gets the findings and the fix for each, and corrects them while it still has the context.
+- **Stop**: before the agent can finish, sloplens scores the whole diff against `HEAD` (new files included). Above the threshold, the agent keeps working until the score drops. A retry that does not improve the score is let through, so the session never loops.
+- **Skill** `sloplens`: audit, clean up, or set up the gate in CI on request.
+
+Install the binary first, then in a Claude Code session:
+
+```text
+/plugin marketplace add giolabs/sloplens
+/plugin install sloplens@sloplens
+```
+
+Without the binary on `PATH` the hooks stay inactive and never break a session. Point them at a specific binary with `SLOPLENS_BIN`.
+
+## CI
+
+GitHub Action:
+
+```yaml
+on: pull_request
+jobs:
+  slop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: giolabs/sloplens@v0.1.0
+        with:
+          max-score: 25
+```
+
+The action downloads the release binary, verifies its checksum, scores the pull request diff, and writes the report to the job summary. Any other CI works with `sloplens --diff origin/<base> --max-score 25`.
+
+Pre-commit hook (`.git/hooks/pre-commit`):
+
+```sh
+#!/bin/sh
+sloplens --staged --quiet --max-score 25
+```
+
+## Rules
+
+| Rule | Name | Severity | Weight | Catches |
+| --- | --- | --- | --- | --- |
+| SL001 | `elision-comment` | error | 8 | Elision comment: the agent truncated code ("... rest of code unchanged"). |
+| SL002 | `chat-residue` | error | 8 | Assistant chat text left in the code ("Here's the updated...", "Certainly!"). |
+| SL003 | `markdown-fence` | error | 8 | Markdown code fence (```) inside a source file. |
+| SL004 | `placeholder-secret` | error | 6 | Placeholder credential or value in a string literal. |
+| SL010 | `swallowed-error` | error | 7 | Empty catch, or a catch that only logs and carries on: the error disappears. |
+| SL011 | `bare-except` | error | 6 | Bare except: also catches KeyboardInterrupt and SystemExit. |
+| SL012 | `broad-except` | warning | 2 | except Exception: broad handlers tend to hide bugs. |
+| SL020 | `type-escape` | error | 5 | Type-system escape hatch (as any, as unknown as T, @ts-ignore). |
+| SL021 | `explicit-any` | warning | 1 | Explicit any / Any type. |
+| SL022 | `blanket-suppression` | warning | 3 | Suppression without a specific rule (eslint-disable, # type: ignore, # noqa). |
+| SL030 | `stub-body` | error | 6 | Unimplemented function (pass, NotImplementedError, throw new Error('Not implemented')). |
+| SL040 | `obvious-comment` | warning | 1 | The comment restates the next line of code. |
+| SL041 | `narrative-comment` | warning | 2 | Narrative or diff-anchored comment ("Now we...", "Step 1:", "Added error handling"). |
+| SL042 | `hedging-comment` | warning | 3 | Comment admitting a shortcut ("for now", "should work", "in a real app..."). |
+| SL043 | `todo-left` | warning | 1 | TODO/FIXME/HACK/XXX without a ticket reference. |
+| SL044 | `commented-out-code` | warning | 2 | Block of commented-out code. |
+| SL045 | `comment-density` | warning | 3 | Line-comment density far above normal for the file size. |
+| SL050 | `pass-through-wrapper` | warning | 3 | Function that only forwards its arguments to a sibling function. |
+| SL051 | `single-impl-interface` | warning | 3 | I-prefixed interface, abstract class or ABC with a single implementation. |
+| SL052 | `generic-name` | warning | 1 | Filler name (processData, handleData, result2). |
+| SL053 | `long-function` | warning | 3 | Function longer than 60 lines (the dominant smell in agent-written code). |
+| SL054 | `defensive-overcheck` | warning | 2 | isinstance/None check on a parameter already typed as non-optional. |
+| SL060 | `duplicate-block` | warning | 4 | Block of 6+ lines duplicated elsewhere in the scanned code. |
+| SL070 | `undeclared-import` | error | 6 | Import of a package not declared in the manifest: possibly hallucinated (slopsquatting). |
+| SL080 | `debug-leftover` | warning | 1 | Leftover console.log or debugger statement. |
+
+Fixes and the upstream linter rule for each are in [docs/rules.md](docs/rules.md). Test files skip the rules that are noise there (mocks, fixtures, deliberate `try/catch`).
+
+## The Slop Score
+
+```text
+score   = 100 × (1 − e^(−density / 160))
+density = Σ weights / (max(LOC, 300) / 1000)
+```
+
+Density normalizes by size, so five errors in 50 lines weigh more than in 5,000. The 300-line floor keeps one finding in a tiny file from reading as 90. In diff mode, LOC counts only the added lines.
+
+| Band | Score |
+| --- | --- |
+| clean | 0–10 |
+| low | 10–25 |
+| moderate | 25–50 |
+| high | 50–75 |
+| critical | 75–100 |
+
+The constant 160 is calibrated so that mature, human-written code lands in the *low* band:
+
+| Code | Lines | Errors | Warnings | Score |
+| --- | --- | --- | --- | --- |
+| [encode/httpx](https://github.com/encode/httpx) (Python) | 6,220 | 0 | 119 | 22.4 low |
+| [nestjs/nest](https://github.com/nestjs/nest) `packages/` (TypeScript) | 156,856 | 210 | 1,947 | 14.6 low |
+| `tests/fixtures/ts-sloppy` | 55 | 10 | 13 | 82.6 critical |
+| `tests/fixtures/py-sloppy` | 31 | 6 | 9 | 67.5 high |
+| `tests/fixtures/*-clean` | 12–24 | 0 | 0 | 0.0 clean |
+
+## Configuration
+
+`.sloplens.json` at the project root:
+
+```json
+{
+  "max_score": 25,
+  "fail_on": "error",
+  "exclude": ["scripts/legacy/**"],
+  "ignore": ["generic-name"],
+  "severity": { "explicit-any": "error", "long-function": "off" },
+  "weights": { "duplicate-block": 2 }
+}
+```
+
+`.gitignore` is respected, and `node_modules`, `dist`, `build`, `.venv`, `*.d.ts` and minified files are always skipped.
+
+Suppress a single finding with a comment, naming the rule by ID or name:
+
+```ts
+// sloplens-ignore-next-line SL010
+try { optionalWarmup(); } catch {}
+```
+
+`sloplens-ignore-line` works on the same line, and `sloplens-ignore-file` in the first five lines skips the file.
+
+## How it works
+
+Each file is parsed with tree-sitter (Python, TypeScript, TSX/JavaScript). Rules run on the syntax tree, so strings and comments are never mistaken for code. Comment rules use classifiers for elision, chat residue, narration, hedging, and restating the next line. Cross-file passes find duplicate blocks, interfaces with a single implementation, and imports missing from `package.json`, `requirements*.txt` or `pyproject.toml` (monorepo workspaces and tsconfig path aliases included). The same input always produces the same score: no model runs at scan time.
+
+## Related tools
+
+[stopslop](https://github.com/mgiovani/stopslop), [sloplint](https://github.com/dannote/sloplint), [sloppylint](https://github.com/rsionnach/sloppylint), [AntiSlop](https://github.com/skew202/antislop), [deslop](https://github.com/chinmay-sawant/deslop) and [agent-slop-lint](https://github.com/JordanGunn/agent-slop-lint) attack the same problem from different angles. sloplens focuses on a size-normalized score for diffs and on feeding the result back to the coding agent through hooks.
+
+## Limitations
+
+sloplens detects symptoms, not intent. A low score does not prove good design, and it says nothing about who wrote the code. Import checks compare against the manifest; they do not query npm or PyPI. Cohesion problems (logic split across files that belong together) need a human or an architect-style review.
+
+## Contributing
+
+Bug reports with a minimal snippet, and false positives from real code, are the most useful contributions. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this project by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.

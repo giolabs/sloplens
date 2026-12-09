@@ -1,0 +1,1 @@
+{"name":"demo","dependencies":{"@nestjs/common":"^10.0.0","axios":"^1.6.0"},"devDependencies":{"jest":"^29.0.0"}}
