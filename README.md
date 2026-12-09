@@ -112,33 +112,33 @@ sloplens --staged --quiet --max-score 25
 
 | Rule | Name | Severity | Weight | Languages | Catches |
 | --- | --- | --- | --- | --- | --- |
-| SL001 | `elision-comment` | error | 8 | ts, py, rs | Elision comment: the agent truncated code ("... rest of code unchanged"). |
-| SL002 | `chat-residue` | error | 8 | ts, py, rs | Assistant chat text left in the code ("Here's the updated...", "Certainly!"). |
-| SL003 | `markdown-fence` | error | 8 | ts, py, rs | Markdown code fence (```) inside a source file. |
-| SL004 | `placeholder-secret` | error | 6 | ts, py, rs | Placeholder credential or value in a string literal. |
-| SL010 | `swallowed-error` | error | 7 | ts, py, rs | Empty catch, a catch that only logs and carries on, or (Rust) `let _ =` on a call, `.ok();`, `Err(_) => {}`: the error disappears. |
-| SL011 | `bare-except` | error | 6 | py | Bare except: also catches KeyboardInterrupt and SystemExit. |
-| SL012 | `broad-except` | warning | 2 | py | except Exception: broad handlers tend to hide bugs. |
-| SL020 | `type-escape` | error | 5 | ts, rs | Type-system escape hatch (as any, as unknown as T, @ts-ignore; unsafe without a SAFETY comment). |
-| SL021 | `explicit-any` | warning | 1 | ts, py | Explicit any / Any type. |
-| SL022 | `blanket-suppression` | warning | 3 | ts, py, rs | Suppression without a specific rule (eslint-disable, # type: ignore, # noqa, crate-wide #![allow(...)]). |
-| SL030 | `stub-body` | error | 6 | ts, py, rs | Unimplemented function (pass, NotImplementedError, throw new Error('Not implemented'), todo!(), unimplemented!()). |
-| SL040 | `obvious-comment` | warning | 1 | ts, py, rs | The comment restates the next line of code. |
-| SL041 | `narrative-comment` | warning | 2 | ts, py, rs | Narrative or diff-anchored comment ("Now we...", "Step 1:", "Added error handling"). |
-| SL042 | `hedging-comment` | warning | 3 | ts, py, rs | Comment admitting a shortcut ("for now", "should work", "in a real app..."). |
-| SL043 | `todo-left` | warning | 1 | ts, py, rs | TODO/FIXME/HACK/XXX without a ticket reference. |
-| SL044 | `commented-out-code` | warning | 2 | ts, py, rs | Block of commented-out code. |
-| SL045 | `comment-density` | warning | 3 | ts, py, rs | Line-comment density far above normal for the file size. |
-| SL050 | `pass-through-wrapper` | warning | 3 | ts, py, rs | Function that only forwards its arguments to a sibling function. |
-| SL051 | `single-impl-interface` | warning | 3 | ts, py, rs | I-prefixed interface, abstract class, ABC or trait with a single implementation. |
-| SL052 | `generic-name` | warning | 1 | ts, py, rs | Filler name (processData, handleData, result2). |
-| SL053 | `long-function` | warning | 3 | ts, py, rs | Function longer than 60 lines (the dominant smell in agent-written code). |
-| SL054 | `defensive-overcheck` | warning | 2 | py | isinstance/None check on a parameter already typed as non-optional. |
-| SL060 | `duplicate-block` | warning | 4 | ts, py, rs | Block of 6+ lines duplicated elsewhere in the scanned code. |
-| SL070 | `undeclared-import` | error | 6 | ts, py, rs | Import of a package not declared in package.json, requirements/pyproject or Cargo.toml: possibly hallucinated (slopsquatting). |
-| SL080 | `debug-leftover` | warning | 1 | ts, rs | Leftover console.log, debugger statement or dbg!(). |
+| [SL001](docs/rules.md#sl001) | `elision-comment` | error | 8 | ts, py, rs | Elision comment: the agent truncated code ("... rest of code unchanged"). |
+| [SL002](docs/rules.md#sl002) | `chat-residue` | error | 8 | ts, py, rs | Assistant chat text left in the code ("Here's the updated...", "Certainly!"). |
+| [SL003](docs/rules.md#sl003) | `markdown-fence` | error | 8 | ts, py, rs | Markdown code fence (```) inside a source file. |
+| [SL004](docs/rules.md#sl004) | `placeholder-secret` | error | 6 | ts, py, rs | Placeholder credential or value in a string literal. |
+| [SL010](docs/rules.md#sl010) | `swallowed-error` | error | 7 | ts, py, rs | Empty catch, a catch that only logs and carries on, or (Rust) `let _ =` on a call, `.ok();`, `Err(_) => {}`: the error disappears. |
+| [SL011](docs/rules.md#sl011) | `bare-except` | error | 6 | py | Bare except: also catches KeyboardInterrupt and SystemExit. |
+| [SL012](docs/rules.md#sl012) | `broad-except` | warning | 2 | py | except Exception: broad handlers tend to hide bugs. |
+| [SL020](docs/rules.md#sl020) | `type-escape` | error | 5 | ts, rs | Type-system escape hatch (as any, as unknown as T, @ts-ignore; unsafe without a SAFETY comment). |
+| [SL021](docs/rules.md#sl021) | `explicit-any` | warning | 1 | ts, py | Explicit any / Any type. |
+| [SL022](docs/rules.md#sl022) | `blanket-suppression` | warning | 3 | ts, py, rs | Suppression without a specific rule (eslint-disable, # type: ignore, # noqa, crate-wide #![allow(...)]). |
+| [SL030](docs/rules.md#sl030) | `stub-body` | error | 6 | ts, py, rs | Unimplemented function (pass, NotImplementedError, throw new Error('Not implemented'), todo!(), unimplemented!()). |
+| [SL040](docs/rules.md#sl040) | `obvious-comment` | warning | 1 | ts, py, rs | The comment restates the next line of code. |
+| [SL041](docs/rules.md#sl041) | `narrative-comment` | warning | 2 | ts, py, rs | Narrative or diff-anchored comment ("Now we...", "Step 1:", "Added error handling"). |
+| [SL042](docs/rules.md#sl042) | `hedging-comment` | warning | 3 | ts, py, rs | Comment admitting a shortcut ("for now", "should work", "in a real app..."). |
+| [SL043](docs/rules.md#sl043) | `todo-left` | warning | 1 | ts, py, rs | TODO/FIXME/HACK/XXX without a ticket reference. |
+| [SL044](docs/rules.md#sl044) | `commented-out-code` | warning | 2 | ts, py, rs | Block of commented-out code. |
+| [SL045](docs/rules.md#sl045) | `comment-density` | warning | 3 | ts, py, rs | Line-comment density far above normal for the file size. |
+| [SL050](docs/rules.md#sl050) | `pass-through-wrapper` | warning | 3 | ts, py, rs | Function that only forwards its arguments to a sibling function. |
+| [SL051](docs/rules.md#sl051) | `single-impl-interface` | warning | 3 | ts, py, rs | I-prefixed interface, abstract class, ABC or trait with a single implementation. |
+| [SL052](docs/rules.md#sl052) | `generic-name` | warning | 1 | ts, py, rs | Filler name (processData, handleData, result2). |
+| [SL053](docs/rules.md#sl053) | `long-function` | warning | 3 | ts, py, rs | Function longer than 60 lines (the dominant smell in agent-written code). |
+| [SL054](docs/rules.md#sl054) | `defensive-overcheck` | warning | 2 | py | isinstance/None check on a parameter already typed as non-optional. |
+| [SL060](docs/rules.md#sl060) | `duplicate-block` | warning | 4 | ts, py, rs | Block of 6+ lines duplicated elsewhere in the scanned code. |
+| [SL070](docs/rules.md#sl070) | `undeclared-import` | error | 6 | ts, py, rs | Import of a package not declared in package.json, requirements/pyproject or Cargo.toml: possibly hallucinated (slopsquatting). |
+| [SL080](docs/rules.md#sl080) | `debug-leftover` | warning | 1 | ts, rs | Leftover console.log, debugger statement or dbg!(). |
 
-Fixes and the upstream linter rule for each (ESLint, Ruff, Clippy) are in [docs/rules.md](docs/rules.md). Test files skip the rules that are noise there (mocks, fixtures, deliberate `try/catch`).
+Every code links to [docs/rules.md](docs/rules.md), which explains it with an example of the slop, the fixed version, how to fix it and the ESLint, Ruff or Clippy rule that prevents it upstream. Test files skip the rules that are noise there (mocks, fixtures, deliberate `try/catch`).
 
 ## The Slop Score
 
