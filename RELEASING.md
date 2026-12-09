@@ -3,7 +3,7 @@
 Only maintainers can release: `v*` tags are protected, and the release workflow runs only from those tags.
 
 1. Make sure `main` is green and up to date locally: `git switch main && git pull`.
-2. Bump `version` in `Cargo.toml` and `plugin/.claude-plugin/plugin.json`, run `cargo build` so `Cargo.lock` follows, and move the `Unreleased` notes in `CHANGELOG.md` under the new version with today's date. Land this through a pull request like any other change.
+2. Bump `version` in `Cargo.toml` and `plugin/.claude-plugin/plugin.json`, run `cargo build` so `Cargo.lock` follows, and move the `Unreleased` notes in `CHANGELOG.md` under the new version with today's date. Write the release notes in `.github/release-notes/vX.Y.Z.md` (without a title; the workflow names the release "sloplens vX.Y.Z"). Land all of this through a pull request like any other change. Without a notes file, GitHub generates the notes from merged pull requests.
 3. Tag the merged commit and push the tag:
 
    ```bash
