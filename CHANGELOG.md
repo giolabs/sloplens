@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-09
+
 ### Added
 
 - `--format report`: a full Markdown report with the score, bands, categories, each error explained with a fixed example, warnings, linter rules and the rules missing from `CLAUDE.md`.
