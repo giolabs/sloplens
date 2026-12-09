@@ -4,7 +4,6 @@
 use crate::rules::{RULES, RuleId, Severity, rule};
 use crate::{FileReport, Summary, VERSION, rel};
 use serde_json::{Value, json};
-use std::fmt::Write as _;
 use std::path::Path;
 
 pub struct Style {
@@ -16,11 +15,7 @@ impl Style {
         Style { on }
     }
     fn paint(&self, code: &str, s: &str) -> String {
-        if self.on {
-            format!("\x1b[{code}m{s}\x1b[0m")
-        } else {
-            s.to_string()
-        }
+        if self.on { format!("\x1b[{code}m{s}\x1b[0m") } else { s.to_string() }
     }
     fn red(&self, s: &str) -> String {
         self.paint("31", s)
@@ -44,11 +39,7 @@ impl Style {
 
 pub fn progress_bar(value: f64, width: usize) -> String {
     let filled = ((value / 100.0) * width as f64).round() as usize;
-    format!(
-        "{}{}",
-        "█".repeat(filled.min(width)),
-        "░".repeat(width - filled.min(width))
-    )
+    format!("{}{}", "█".repeat(filled.min(width)), "░".repeat(width - filled.min(width)))
 }
 
 pub struct LinterInsight {
@@ -63,11 +54,7 @@ pub fn linter_insights(summary: &Summary) -> Vec<LinterInsight> {
         .by_rule
         .iter()
         .filter(|(id, _)| !rule(*id).linters.is_empty())
-        .map(|(id, n)| LinterInsight {
-            rule: *id,
-            count: *n,
-            enable: rule(*id).linters,
-        })
+        .map(|(id, n)| LinterInsight { rule: *id, count: *n, enable: rule(*id).linters })
         .collect();
     v.sort_by_key(|i| std::cmp::Reverse(i.count as u32 * rule(i.rule).weight));
     v
@@ -82,137 +69,86 @@ fn hotspots(reports: &[FileReport]) -> Vec<&FileReport> {
 
 fn category_shares(summary: &Summary) -> Vec<(&'static str, u32)> {
     let total = summary.weighted_points.max(1);
-    summary
-        .by_category
-        .iter()
-        .map(|(c, w)| (c.label(), (100 * w + total / 2) / total))
-        .collect()
+    summary.by_category.iter().map(|(c, w)| (c.label(), (100 * w + total / 2) / total)).collect()
 }
 
-pub fn stylish(
-    reports: &[FileReport],
-    s: &Summary,
-    root: &Path,
-    quiet: bool,
-    st: &Style,
-) -> String {
-    let mut o = String::new();
-    for r in reports {
-        let fs: Vec<_> = r
-            .findings
-            .iter()
-            .filter(|f| !quiet || f.severity == Severity::Error)
-            .collect();
-        if fs.is_empty() {
-            continue;
-        }
-        let _ = writeln!(
-            o,
-            "\n{}  {}",
-            st.underline(&rel(Path::new(&r.path), root)),
-            st.dim(&format!("score {:.1}", r.score))
-        );
-        for f in fs {
-            let sev = match f.severity {
-                Severity::Error => st.red("error  "),
-                Severity::Warning => st.yellow("warning"),
-            };
-            let _ = writeln!(
-                o,
-                "  {:>4}:{:<3} {sev}  {}  {}",
-                f.line,
-                f.col,
-                f.message,
-                st.dim(&format!("{:?}/{}", f.rule, rule(f.rule).name))
-            );
-        }
+fn file_section(r: &FileReport, root: &Path, quiet: bool, st: &Style) -> Vec<String> {
+    let shown: Vec<_> = r.findings.iter().filter(|f| !quiet || f.severity == Severity::Error).collect();
+    if shown.is_empty() {
+        return Vec::new();
     }
+    let mut lines = vec![format!(
+        "\n{}  {}",
+        st.underline(&rel(Path::new(&r.path), root)),
+        st.dim(&format!("score {:.1}", r.score))
+    )];
+    lines.extend(shown.iter().map(|f| {
+        let sev = match f.severity {
+            Severity::Error => st.red("error  "),
+            Severity::Warning => st.yellow("warning"),
+        };
+        let tag = st.dim(&format!("{:?}/{}", f.rule, rule(f.rule).name));
+        format!("  {:>4}:{:<3} {sev}  {}  {tag}", f.line, f.col, f.message)
+    }));
+    lines
+}
+
+fn score_section(s: &Summary, st: &Style) -> Vec<String> {
     let total = s.errors + s.warnings;
-    o.push('\n');
-    if total > 0 {
-        let line = format!(
-            "✖ {total} problems ({} errors, {} warnings)",
-            s.errors, s.warnings
-        );
-        let _ = writeln!(
-            o,
-            "{}",
-            st.bold(&if s.errors > 0 {
-                st.red(&line)
-            } else {
-                st.yellow(&line)
-            })
-        );
+    let verdict = if total == 0 {
+        st.green("✔ No slop found")
     } else {
-        let _ = writeln!(o, "{}", st.bold(&st.green("✔ No slop found")));
-    }
-    let paint = |t: &str| {
-        if s.score < 25.0 {
-            st.green(t)
-        } else if s.score < 50.0 {
-            st.yellow(t)
-        } else {
-            st.red(t)
-        }
+        let line = format!("✖ {total} problems ({} errors, {} warnings)", s.errors, s.warnings);
+        if s.errors > 0 { st.red(&line) } else { st.yellow(&line) }
     };
-    let _ = writeln!(
-        o,
-        "\n{} {}  {}",
-        st.bold("Slop Score:"),
-        paint(&format!("{:.1}/100 ({})", s.score, s.band)),
-        paint(&progress_bar(s.score, 30))
-    );
-    let _ = writeln!(
-        o,
-        "{}",
-        st.dim(&format!(
-            "{} files · {} lines of code · {} weighted points",
-            s.files, s.loc, s.weighted_points
-        ))
-    );
-    let shares = category_shares(s);
-    if !shares.is_empty() {
-        let _ = writeln!(o, "\n{}", st.bold("Where the slop is"));
-        for (label, pct) in shares {
-            let _ = writeln!(
-                o,
-                "  {label:<20} {pct:>3}%  {}",
-                progress_bar(pct as f64, 20)
-            );
-        }
+    let paint = |t: &str| match s.score {
+        x if x < 25.0 => st.green(t),
+        x if x < 50.0 => st.yellow(t),
+        _ => st.red(t),
+    };
+    vec![
+        String::new(),
+        st.bold(&verdict),
+        String::new(),
+        format!(
+            "{} {}  {}",
+            st.bold("Slop Score:"),
+            paint(&format!("{:.1}/100 ({})", s.score, s.band)),
+            paint(&progress_bar(s.score, 30))
+        ),
+        st.dim(&format!("{} files · {} lines of code · {} weighted points", s.files, s.loc, s.weighted_points)),
+    ]
+}
+
+fn titled(title: &str, rows: Vec<String>, st: &Style) -> Vec<String> {
+    if rows.is_empty() {
+        return Vec::new();
     }
-    let hs = hotspots(reports);
-    if !hs.is_empty() {
-        let _ = writeln!(o, "\n{}", st.bold("Hotspots"));
-        for h in hs {
-            let _ = writeln!(
-                o,
-                "  {:>5.1}  {}  ({} findings)",
-                h.score,
-                rel(Path::new(&h.path), root),
-                h.findings.len()
-            );
-        }
-    }
-    let li = linter_insights(s);
-    if !li.is_empty() {
-        let _ = writeln!(
-            o,
-            "\n{}",
-            st.bold("Linter insights: enable these rules to prevent it")
-        );
-        for i in li.iter().take(8) {
-            let _ = writeln!(
-                o,
-                "  {:?} {} ×{}  →  {}",
-                i.rule,
-                rule(i.rule).name,
-                i.count,
-                i.enable
-            );
-        }
-    }
-    o
+    let mut lines = vec![String::new(), st.bold(title)];
+    lines.extend(rows);
+    lines
+}
+
+pub fn stylish(reports: &[FileReport], s: &Summary, root: &Path, quiet: bool, st: &Style) -> String {
+    let mut lines: Vec<String> = reports.iter().flat_map(|r| file_section(r, root, quiet, st)).collect();
+    lines.extend(score_section(s, st));
+    let shares = category_shares(s)
+        .into_iter()
+        .map(|(label, pct)| format!("  {label:<20} {pct:>3}%  {}", progress_bar(pct as f64, 20)))
+        .collect();
+    lines.extend(titled("Where the slop is", shares, st));
+    let hot = hotspots(reports)
+        .iter()
+        .map(|h| format!("  {:>5.1}  {}  ({} findings)", h.score, rel(Path::new(&h.path), root), h.findings.len()))
+        .collect();
+    lines.extend(titled("Hotspots", hot, st));
+    let insights = linter_insights(s)
+        .iter()
+        .take(8)
+        .map(|i| format!("  {:?} {} ×{}  →  {}", i.rule, rule(i.rule).name, i.count, i.enable))
+        .collect();
+    lines.extend(titled("Linter insights: enable these rules to prevent it", insights, st));
+    lines.join("\n")
 }
 
 pub fn json_report(reports: &[FileReport], s: &Summary, root: &Path) -> String {
@@ -244,25 +180,24 @@ pub fn json_report(reports: &[FileReport], s: &Summary, root: &Path) -> String {
         },
         "files": files,
     });
-    serde_json::to_string_pretty(&out).unwrap_or_default()
+    format!("{out:#}")
 }
 
 pub fn markdown(reports: &[FileReport], s: &Summary, root: &Path) -> String {
-    let mut o = format!(
-        "## Slop Score: **{:.1}/100** ({})\n\n{} errors · {} warnings · {} files · {} lines\n\n",
-        s.score, s.band, s.errors, s.warnings, s.files, s.loc
-    );
-    let rows: Vec<_> = reports
-        .iter()
-        .flat_map(|r| r.findings.iter().map(move |f| (r, f)))
-        .collect();
+    let mut lines = vec![
+        format!("## Slop Score: **{:.1}/100** ({})", s.score, s.band),
+        String::new(),
+        format!("{} errors · {} warnings · {} files · {} lines", s.errors, s.warnings, s.files, s.loc),
+    ];
+    let rows: Vec<_> = reports.iter().flat_map(|r| r.findings.iter().map(move |f| (r, f))).collect();
     if !rows.is_empty() {
-        o.push_str(
-            "| File | Line | Severity | Rule | Message |\n| --- | --- | --- | --- | --- |\n",
-        );
-        for (r, f) in rows.iter().take(100) {
-            let _ = writeln!(
-                o,
+        lines.extend([
+            String::new(),
+            "| File | Line | Severity | Rule | Message |".into(),
+            "| --- | --- | --- | --- | --- |".into(),
+        ]);
+        lines.extend(rows.iter().take(100).map(|(r, f)| {
+            format!(
                 "| `{}` | {} | {} | {:?} {} | {} |",
                 rel(Path::new(&r.path), root),
                 f.line,
@@ -270,27 +205,23 @@ pub fn markdown(reports: &[FileReport], s: &Summary, root: &Path) -> String {
                 f.rule,
                 rule(f.rule).name,
                 f.message.replace('|', "/")
-            );
-        }
+            )
+        }));
         if rows.len() > 100 {
-            let _ = writeln!(o, "\n…and {} more.", rows.len() - 100);
+            lines.push(format!("\n…and {} more.", rows.len() - 100));
         }
     }
-    let li = linter_insights(s);
-    if !li.is_empty() {
-        o.push_str("\n**Linter rules worth enabling**\n\n");
-        for i in li.iter().take(8) {
-            let _ = writeln!(
-                o,
-                "- {:?} {} ({}): {}",
-                i.rule,
-                rule(i.rule).name,
-                i.count,
-                i.enable
-            );
-        }
+    let insights = linter_insights(s);
+    if !insights.is_empty() {
+        lines.extend([String::new(), "**Linter rules worth enabling**".into(), String::new()]);
+        lines.extend(
+            insights
+                .iter()
+                .take(8)
+                .map(|i| format!("- {:?} {} ({}): {}", i.rule, rule(i.rule).name, i.count, i.enable)),
+        );
     }
-    o
+    lines.join("\n")
 }
 
 /// The rule catalogue as JSON (used to generate docs/rules.md).
@@ -305,7 +236,7 @@ pub fn rules_json() -> String {
             })
         })
         .collect();
-    serde_json::to_string_pretty(&v).unwrap_or_default()
+    format!("{:#}", Value::Array(v))
 }
 
 pub fn sarif(reports: &[FileReport], root: &Path) -> String {
@@ -335,37 +266,28 @@ pub fn sarif(reports: &[FileReport], root: &Path) -> String {
             })
         })
         .collect();
-    serde_json::to_string_pretty(&json!({
+    let doc = json!({
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
             "tool": {"driver": {"name": "sloplens", "version": VERSION, "informationUri": "https://github.com/giolabs/sloplens", "rules": rules}},
             "results": results,
         }],
-    }))
-    .unwrap_or_default()
+    });
+    format!("{doc:#}")
 }
 
 /// Compact, actionable list for a coding agent (used by the Claude Code hooks).
-pub fn agent_feedback(
-    reports: &[FileReport],
-    s: &Summary,
-    root: &Path,
-    only_errors: bool,
-) -> String {
+pub fn agent_feedback(reports: &[FileReport], s: &Summary, root: &Path, only_errors: bool) -> String {
     let mut fs: Vec<_> = reports
         .iter()
         .flat_map(|r| r.findings.iter())
         .filter(|f| !only_errors || f.severity == Severity::Error)
         .collect();
     fs.sort_by_key(|f| (f.severity != Severity::Error, std::cmp::Reverse(f.weight)));
-    let mut o = format!(
-        "sloplens: Slop Score {:.1}/100 ({}). Fix these before continuing:\n",
-        s.score, s.band
-    );
-    for f in fs.iter().take(25) {
-        let _ = writeln!(
-            o,
+    let mut lines = vec![format!("sloplens: Slop Score {:.1}/100 ({}). Fix these before continuing:", s.score, s.band)];
+    lines.extend(fs.iter().take(25).map(|f| {
+        format!(
             "- {}:{} [{:?} {}] {} → {}",
             rel(Path::new(&f.file), root),
             f.line,
@@ -373,15 +295,11 @@ pub fn agent_feedback(
             rule(f.rule).name,
             f.message,
             rule(f.rule).fix
-        );
-    }
+        )
+    }));
     if fs.len() > 25 {
-        let _ = writeln!(
-            o,
-            "…and {} more (run sloplens to see everything).",
-            fs.len() - 25
-        );
+        lines.push(format!("…and {} more (run sloplens to see everything).", fs.len() - 25));
     }
-    o.push_str("Do not suppress findings or edit tests to lower the score; fix the cause.");
-    o
+    lines.push("Do not suppress findings or edit tests to lower the score; fix the cause.".into());
+    lines.join("\n")
 }

@@ -49,11 +49,9 @@ pub static RX_HEDGE: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-pub static RX_TODO: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\b(TODO|FIXME|HACK|XXX)\b").unwrap());
-pub static RX_TICKET: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(TODO|FIXME|HACK|XXX)\s*[:(\[]?\s*([A-Z]{2,}-\d+|#\d+|\(#?\d+\))").unwrap()
-});
+pub static RX_TODO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(TODO|FIXME|HACK|XXX)\b").unwrap());
+pub static RX_TICKET: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(TODO|FIXME|HACK|XXX)\s*[:(\[]?\s*([A-Z]{2,}-\d+|#\d+|\(#?\d+\))").unwrap());
 
 pub static RX_SECRET: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
@@ -66,13 +64,13 @@ pub static RX_SECRET: LazyLock<Regex> = LazyLock::new(|| {
 pub static RX_CODEISH: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r"^\s*(const |let |var |return\b|if\s*\(|for\s*\(|while\s*\(|import |export |def |class |print\(|",
+        r"fn \w+\(|use [\w:]+::|impl\b.*\{|pub (fn|struct|enum|mod) |",
         r"await |self\.|this\.|[A-Za-z_][\w.]*\s*=\s*\S|[A-Za-z_][\w.]*\(.*\)\s*;?$|\}\s*$|\{\s*$)"
     ))
     .unwrap()
 });
 
-pub static RX_EXAMPLE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)\b(e\.g\.|i\.e\.|example)\b").unwrap());
+pub static RX_EXAMPLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(e\.g\.|i\.e\.|example)\b").unwrap());
 
 pub static RX_GENERIC_NAME: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
@@ -98,56 +96,25 @@ static RX_PLUS_ONE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\+=\s*1\b").
 static RX_RETURN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\breturn\b").unwrap());
 
 const STOP: &[&str] = &[
-    "the", "a", "an", "to", "of", "and", "or", "for", "this", "that", "with", "from", "into", "in",
-    "on", "at", "by", "is", "are", "be", "it", "its", "we", "our", "as", "if", "then", "new",
-    "all", "each", "using", "use", "via", "out", "up",
+    "the", "a", "an", "to", "of", "and", "or", "for", "this", "that", "with", "from", "into", "in", "on", "at", "by",
+    "is", "are", "be", "it", "its", "we", "our", "as", "if", "then", "new", "all", "each", "using", "use", "via",
+    "out", "up",
 ];
 
 static SYNONYMS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
     let groups: &[&[&str]] = &[
-        &[
-            "get", "find", "fetch", "load", "read", "retrieve", "obtain", "query", "select",
-            "lookup",
-        ],
-        &[
-            "set", "assign", "update", "store", "save", "write", "put", "persist",
-        ],
-        &[
-            "create",
-            "make",
-            "build",
-            "new",
-            "instantiate",
-            "construct",
-            "init",
-            "initialize",
-            "add",
-            "insert",
-            "push",
-        ],
-        &[
-            "delete", "remove", "drop", "destroy", "clear", "erase", "del",
-        ],
-        &[
-            "check", "validate", "verify", "ensure", "if", "is", "has", "assert",
-        ],
-        &[
-            "loop", "iterate", "for", "foreach", "map", "each", "while", "through", "over",
-        ],
+        &["get", "find", "fetch", "load", "read", "retrieve", "obtain", "query", "select", "lookup"],
+        &["set", "assign", "update", "store", "save", "write", "put", "persist"],
+        &["create", "make", "build", "new", "instantiate", "construct", "init", "initialize", "add", "insert", "push"],
+        &["delete", "remove", "drop", "destroy", "clear", "erase", "del"],
+        &["check", "validate", "verify", "ensure", "if", "is", "has", "assert"],
+        &["loop", "iterate", "for", "foreach", "map", "each", "while", "through", "over"],
         &["return", "returns", "give", "yield"],
         &["increment", "increase", "inc", "plus", "bump"],
         &["call", "invoke", "run", "execute", "trigger"],
         &["import", "imports", "require"],
         &["log", "print", "console", "logger", "output"],
-        &[
-            "parse",
-            "convert",
-            "transform",
-            "format",
-            "serialize",
-            "stringify",
-            "json",
-        ],
+        &["parse", "convert", "transform", "format", "serialize", "stringify", "json"],
         &["user", "users"],
         &["item", "items"],
         &["value", "values"],
@@ -176,9 +143,7 @@ pub fn norm_word(w: &str) -> String {
 fn ident_words(code: &str) -> HashSet<String> {
     let mut words = HashSet::new();
     for tok in RX_IDENT.find_iter(code) {
-        let spaced = RX_CAMEL
-            .replace_all(tok.as_str(), "$1 $2")
-            .replace('_', " ");
+        let spaced = RX_CAMEL.replace_all(tok.as_str(), "$1 $2").replace('_', " ");
         for p in spaced.split_whitespace() {
             words.insert(norm_word(p));
         }
@@ -216,11 +181,7 @@ pub fn is_obvious_comment(comment: &str, next_code: &str) -> bool {
 
 pub fn clip(s: &str, n: usize) -> String {
     let t = s.trim();
-    if t.chars().count() <= n {
-        t.to_string()
-    } else {
-        format!("{}…", t.chars().take(n).collect::<String>())
-    }
+    if t.chars().count() <= n { t.to_string() } else { format!("{}…", t.chars().take(n).collect::<String>()) }
 }
 
 #[cfg(test)]
@@ -229,15 +190,9 @@ mod tests {
 
     #[test]
     fn obvious_comment_detection() {
-        assert!(is_obvious_comment(
-            "Get the user by id",
-            "const user = await this.userRepo.findById(id);"
-        ));
+        assert!(is_obvious_comment("Get the user by id", "const user = await this.userRepo.findById(id);"));
         assert!(is_obvious_comment("Increment the counter", "counter++;"));
-        assert!(!is_obvious_comment(
-            "Prices are in cents to avoid float rounding",
-            "return a + b;"
-        ));
+        assert!(!is_obvious_comment("Prices are in cents to avoid float rounding", "return a + b;"));
         assert!(!is_obvious_comment("Scanner", "export * from './scanner';"));
     }
 

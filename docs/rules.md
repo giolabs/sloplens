@@ -8,7 +8,7 @@ Regenerate this file with `sloplens --list-rules --format json`.
 
 ### SL001 `elision-comment`
 
-**error** · weight 8 · ts, py
+**error** · weight 8 · ts, py, rs
 
 Elision comment: the agent truncated code ("... rest of code unchanged").
 
@@ -16,7 +16,7 @@ Elision comment: the agent truncated code ("... rest of code unchanged").
 
 ### SL002 `chat-residue`
 
-**error** · weight 8 · ts, py
+**error** · weight 8 · ts, py, rs
 
 Assistant chat text left in the code ("Here's the updated...", "Certainly!").
 
@@ -24,7 +24,7 @@ Assistant chat text left in the code ("Here's the updated...", "Certainly!").
 
 ### SL003 `markdown-fence`
 
-**error** · weight 8 · ts, py
+**error** · weight 8 · ts, py, rs
 
 Markdown code fence (```) inside a source file.
 
@@ -32,7 +32,7 @@ Markdown code fence (```) inside a source file.
 
 ### SL004 `placeholder-secret`
 
-**error** · weight 6 · ts, py
+**error** · weight 6 · ts, py, rs
 
 Placeholder credential or value in a string literal.
 
@@ -44,13 +44,13 @@ Placeholder credential or value in a string literal.
 
 ### SL010 `swallowed-error`
 
-**error** · weight 7 · ts, py
+**error** · weight 7 · ts, py, rs
 
-Empty catch, or a catch that only logs and carries on: the error disappears.
+Empty catch, a catch that only logs and carries on, or (Rust) `let _ =` on a call, `.ok();`, `Err(_) => {}`: the error disappears.
 
 **Fix:** Handle the error, rethrow it, or stop catching it.
 
-**Prevent it upstream with:** eslint no-empty · ruff S110, BLE001, SIM105
+**Prevent it upstream with:** eslint no-empty · ruff S110, BLE001 · clippy let_underscore_must_use
 
 ### SL011 `bare-except`
 
@@ -76,13 +76,13 @@ except Exception: broad handlers tend to hide bugs.
 
 ### SL020 `type-escape`
 
-**error** · weight 5 · ts
+**error** · weight 5 · ts, rs
 
-Type-system escape hatch (as any, as unknown as T, @ts-ignore).
+Type-system escape hatch (as any, as unknown as T, @ts-ignore; unsafe without a SAFETY comment).
 
 **Fix:** Type the value properly or narrow it with a type guard.
 
-**Prevent it upstream with:** @typescript-eslint/no-explicit-any, ban-ts-comment, no-unsafe-*
+**Prevent it upstream with:** @typescript-eslint/no-explicit-any, ban-ts-comment · clippy undocumented_unsafe_blocks
 
 ### SL021 `explicit-any`
 
@@ -96,9 +96,9 @@ Explicit any / Any type.
 
 ### SL022 `blanket-suppression`
 
-**warning** · weight 3 · ts, py
+**warning** · weight 3 · ts, py, rs
 
-Suppression without a specific rule (eslint-disable, # type: ignore, # noqa).
+Suppression without a specific rule (eslint-disable, # type: ignore, # noqa, crate-wide #![allow(...)]).
 
 **Fix:** Name the rule you suppress and say why.
 
@@ -108,19 +108,19 @@ Suppression without a specific rule (eslint-disable, # type: ignore, # noqa).
 
 ### SL030 `stub-body`
 
-**error** · weight 6 · ts, py
+**error** · weight 6 · ts, py, rs
 
-Unimplemented function (pass, NotImplementedError, throw new Error('Not implemented')).
+Unimplemented function (pass, NotImplementedError, throw new Error('Not implemented'), todo!(), unimplemented!()).
 
 **Fix:** Implement it or delete it; do not ship stubs.
 
-**Prevent it upstream with:** ruff PIE790 (partial)
+**Prevent it upstream with:** ruff PIE790 (partial) · clippy todo, unimplemented
 
 ## Comments
 
 ### SL040 `obvious-comment`
 
-**warning** · weight 1 · ts, py
+**warning** · weight 1 · ts, py, rs
 
 The comment restates the next line of code.
 
@@ -128,7 +128,7 @@ The comment restates the next line of code.
 
 ### SL041 `narrative-comment`
 
-**warning** · weight 2 · ts, py
+**warning** · weight 2 · ts, py, rs
 
 Narrative or diff-anchored comment ("Now we...", "Step 1:", "Added error handling").
 
@@ -136,7 +136,7 @@ Narrative or diff-anchored comment ("Now we...", "Step 1:", "Added error handlin
 
 ### SL042 `hedging-comment`
 
-**warning** · weight 3 · ts, py
+**warning** · weight 3 · ts, py, rs
 
 Comment admitting a shortcut ("for now", "should work", "in a real app...").
 
@@ -146,7 +146,7 @@ Comment admitting a shortcut ("for now", "should work", "in a real app...").
 
 ### SL043 `todo-left`
 
-**warning** · weight 1 · ts, py
+**warning** · weight 1 · ts, py, rs
 
 TODO/FIXME/HACK/XXX without a ticket reference.
 
@@ -156,7 +156,7 @@ TODO/FIXME/HACK/XXX without a ticket reference.
 
 ### SL044 `commented-out-code`
 
-**warning** · weight 2 · ts, py
+**warning** · weight 2 · ts, py, rs
 
 Block of commented-out code.
 
@@ -166,7 +166,7 @@ Block of commented-out code.
 
 ### SL045 `comment-density`
 
-**warning** · weight 3 · ts, py
+**warning** · weight 3 · ts, py, rs
 
 Line-comment density far above normal for the file size.
 
@@ -176,7 +176,7 @@ Line-comment density far above normal for the file size.
 
 ### SL050 `pass-through-wrapper`
 
-**warning** · weight 3 · ts, py
+**warning** · weight 3 · ts, py, rs
 
 Function that only forwards its arguments to a sibling function.
 
@@ -184,15 +184,15 @@ Function that only forwards its arguments to a sibling function.
 
 ### SL051 `single-impl-interface`
 
-**warning** · weight 3 · ts, py
+**warning** · weight 3 · ts, py, rs
 
-I-prefixed interface, abstract class or ABC with a single implementation.
+I-prefixed interface, abstract class, ABC or trait with a single implementation.
 
 **Fix:** Use the concrete class until a second implementation exists.
 
 ### SL052 `generic-name`
 
-**warning** · weight 1 · ts, py
+**warning** · weight 1 · ts, py, rs
 
 Filler name (processData, handleData, result2).
 
@@ -202,7 +202,7 @@ Filler name (processData, handleData, result2).
 
 ### SL053 `long-function`
 
-**warning** · weight 3 · ts, py
+**warning** · weight 3 · ts, py, rs
 
 Function longer than 60 lines (the dominant smell in agent-written code).
 
@@ -224,7 +224,7 @@ isinstance/None check on a parameter already typed as non-optional.
 
 ### SL060 `duplicate-block`
 
-**warning** · weight 4 · ts, py
+**warning** · weight 4 · ts, py, rs
 
 Block of 6+ lines duplicated elsewhere in the scanned code.
 
@@ -236,9 +236,9 @@ Block of 6+ lines duplicated elsewhere in the scanned code.
 
 ### SL070 `undeclared-import`
 
-**error** · weight 6 · ts, py
+**error** · weight 6 · ts, py, rs
 
-Import of a package not declared in the manifest: possibly hallucinated (slopsquatting).
+Import of a package not declared in package.json, requirements/pyproject or Cargo.toml: possibly hallucinated (slopsquatting).
 
 **Fix:** Check that the package exists and is the right one before adding it.
 
@@ -248,10 +248,10 @@ Import of a package not declared in the manifest: possibly hallucinated (slopsqu
 
 ### SL080 `debug-leftover`
 
-**warning** · weight 1 · ts
+**warning** · weight 1 · ts, rs
 
-Leftover console.log or debugger statement.
+Leftover console.log, debugger statement or dbg!().
 
 **Fix:** Use the project logger or delete it.
 
-**Prevent it upstream with:** eslint no-console, no-debugger · ruff T201
+**Prevent it upstream with:** eslint no-console, no-debugger · clippy dbg_macro

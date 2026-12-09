@@ -2,6 +2,7 @@
 //! literal rules both languages share.
 
 pub mod python;
+pub mod rust;
 pub mod typescript;
 
 use crate::context::Context;
@@ -15,6 +16,7 @@ pub enum Lang {
     Python,
     TypeScript,
     Tsx,
+    Rust,
 }
 
 impl Lang {
@@ -22,6 +24,7 @@ impl Lang {
         let ext = path.rsplit('.').next()?.to_ascii_lowercase();
         match ext.as_str() {
             "py" => Some(Lang::Python),
+            "rs" => Some(Lang::Rust),
             "ts" | "mts" | "cts" => Some(Lang::TypeScript),
             "tsx" | "js" | "jsx" | "mjs" | "cjs" => Some(Lang::Tsx),
             _ => None,
@@ -32,6 +35,7 @@ impl Lang {
         match self {
             Lang::Python => "py",
             Lang::TypeScript | Lang::Tsx => "ts",
+            Lang::Rust => "rs",
         }
     }
 
@@ -99,6 +103,7 @@ pub fn analyze_file(path: &str, src: &str, ctx: &mut Context) -> Option<Analysis
         Lang::Python => tree_sitter_python::LANGUAGE.into(),
         Lang::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
         Lang::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
+        Lang::Rust => tree_sitter_rust::LANGUAGE.into(),
     };
     parser.set_language(&language).ok()?;
     let tree = parser.parse(src, None)?;
@@ -109,16 +114,7 @@ pub fn analyze_file(path: &str, src: &str, ctx: &mut Context) -> Option<Analysis
         .filter_map(|r| lines.get(r - 1).map(|l| (r, *l)))
         .filter(|(_, l)| !l.trim().is_empty())
         .collect();
-    let fc = FileCtx {
-        path,
-        src,
-        lines,
-        tree,
-        comments,
-        code_lines,
-        literal_rows,
-        is_test: crate::is_test_path(path),
-    };
+    let fc = FileCtx { path, src, lines, tree, comments, code_lines, literal_rows, is_test: crate::is_test_path(path) };
 
     let mut findings = Vec::new();
     comment_rules(&fc, &mut findings);
@@ -126,6 +122,13 @@ pub fn analyze_file(path: &str, src: &str, ctx: &mut Context) -> Option<Analysis
     match lang {
         Lang::Python => python::analyze(&fc, ctx, &mut findings),
         Lang::TypeScript | Lang::Tsx => typescript::analyze(&fc, ctx, &mut findings),
+        Lang::Rust => {
+            rust::analyze(&fc, ctx, &mut findings);
+            let ranges = rust::test_ranges(&fc);
+            findings.retain(|f| {
+                !(crate::TEST_SKIP.contains(&f.rule) && ranges.iter().any(|(a, b)| (*a..=*b).contains(&f.line)))
+            });
+        }
     }
     ctx.add_blocks(path, &fc.code_lines);
 
@@ -138,10 +141,16 @@ pub fn analyze_file(path: &str, src: &str, ctx: &mut Context) -> Option<Analysis
     })
 }
 
+const COMMENT_KINDS: &[&str] = &["comment", "line_comment", "block_comment"];
+const STRING_KINDS: &[&str] = &["string", "template_string", "string_literal", "raw_string_literal"];
 const LITERAL_KINDS: &[&str] = &[
     "string",
     "template_string",
+    "string_literal",
+    "raw_string_literal",
     "comment",
+    "line_comment",
+    "block_comment",
     "string_content",
     "string_fragment",
 ];
@@ -159,26 +168,18 @@ fn scan_tree(tree: &Tree, src: &str) -> (Vec<Comment>, HashSet<usize>, HashSet<u
         if LITERAL_KINDS.contains(&kind) && er > sr + 1 {
             literal_rows.extend(sr + 1..er);
         }
-        if kind == "comment" {
+        if COMMENT_KINDS.contains(&kind) {
             push_comment(n, src, &mut comments);
             continue;
         }
         if n.child_count() == 0 {
-            if !matches!(
-                kind,
-                "string_content" | "string_fragment" | "escape_sequence"
-            ) {
+            if !matches!(kind, "string_content" | "string_fragment" | "escape_sequence") {
                 code_rows.insert(sr);
                 code_rows.insert(er);
             }
             continue;
         }
-        for c in n
-            .children(&mut cursor)
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
-        {
+        for c in n.children(&mut cursor).collect::<Vec<_>>().into_iter().rev() {
             stack.push(c);
         }
     }
@@ -189,13 +190,13 @@ fn scan_tree(tree: &Tree, src: &str) -> (Vec<Comment>, HashSet<usize>, HashSet<u
 fn push_comment(n: Node, src: &str, out: &mut Vec<Comment>) {
     let raw = n.utf8_text(src.as_bytes()).unwrap_or("");
     let p = n.start_position();
+    // Rust doc comments document an API, like JSDoc: they get the block-comment rules.
+    if let Some(rest) = raw.strip_prefix("///").or_else(|| raw.strip_prefix("//!")) {
+        out.push(Comment { line: p.row + 1, col: p.column + 1, text: rest.to_string(), kind: CommentKind::Block });
+        return;
+    }
     if let Some(rest) = raw.strip_prefix("//").or_else(|| raw.strip_prefix('#')) {
-        out.push(Comment {
-            line: p.row + 1,
-            col: p.column + 1,
-            text: rest.to_string(),
-            kind: CommentKind::Line,
-        });
+        out.push(Comment { line: p.row + 1, col: p.column + 1, text: rest.to_string(), kind: CommentKind::Line });
         return;
     }
     let body = raw.trim_start_matches("/*").trim_end_matches("*/");
@@ -212,106 +213,78 @@ fn push_comment(n: Node, src: &str, out: &mut Vec<Comment>) {
 }
 
 fn comment_rules(fc: &FileCtx, out: &mut Vec<Finding>) {
-    let mut run: Vec<(usize, usize)> = Vec::new();
-    let flush = |run: &mut Vec<(usize, usize)>, out: &mut Vec<Finding>| {
-        if run.len() >= 2 {
-            out.push(Finding::new(
-                fc.path,
-                run[0].0,
-                run[0].1,
-                RuleId::SL044,
-                format!("{} lines of commented-out code", run.len()),
-            ));
-        }
-        run.clear();
-    };
-    let mut prev_ln = 0usize;
-    let mut prev_text = String::new();
-    for c in &fc.comments {
+    let mut prev: Option<(usize, &str)> = None;
+    for c in fc.comments.iter().filter(|c| !c.text.trim().is_empty()) {
         let t = c.text.trim();
-        if t.is_empty() {
-            continue;
+        let continuation = prev.is_some_and(|(ln, pt)| c.line == ln + 1 && !pt.ends_with(['.', '!', '?', ':']));
+        prev = Some((c.line, t));
+        if let Some((id, msg)) = classify_comment(fc, c, t, continuation) {
+            out.push(Finding::new(fc.path, c.line, c.col, id, msg));
         }
-        let continuation = c.line == prev_ln + 1
-            && !prev_text.is_empty()
-            && !prev_text.ends_with(['.', '!', '?', ':']);
-        prev_text = t.to_string();
-        let line_kind = c.kind == CommentKind::Line;
+        // unticketed task markers are reported separately, even inside a narrative comment
+        let hedged = c.kind == CommentKind::Line && !continuation && text::RX_HEDGE.is_match(t);
+        if !hedged && text::RX_TODO.is_match(t) && !text::RX_TICKET.is_match(t) {
+            out.push(Finding::new(fc.path, c.line, c.col, RuleId::SL043, format!("\"{}\"", clip(t, 60))));
+        }
+    }
+    out.extend(commented_out_code(fc));
+    out.extend(comment_density(fc));
+}
 
-        if text::RX_ELISION.is_match(t) {
-            out.push(Finding::new(
-                fc.path,
-                c.line,
-                c.col,
-                RuleId::SL001,
-                format!("Elision: \"{}\"", clip(t, 60)),
-            ));
-            prev_ln = c.line;
-            continue;
-        }
-        if text::RX_CHAT.is_match(t) {
-            out.push(Finding::new(
-                fc.path,
-                c.line,
-                c.col,
-                RuleId::SL002,
-                format!("Chat residue: \"{}\"", clip(t, 60)),
-            ));
-            prev_ln = c.line;
-            continue;
-        }
-        if line_kind && !continuation && text::RX_HEDGE.is_match(t) {
-            out.push(Finding::new(
-                fc.path,
-                c.line,
-                c.col,
-                RuleId::SL042,
-                format!("Admitted shortcut: \"{}\"", clip(t, 60)),
-            ));
-        } else if text::RX_TODO.is_match(t) && !text::RX_TICKET.is_match(t) {
-            out.push(Finding::new(
-                fc.path,
-                c.line,
-                c.col,
-                RuleId::SL043,
-                format!("\"{}\"", clip(t, 60)),
-            ));
-        }
-        if line_kind && !continuation && text::RX_NARRATIVE.is_match(t) {
-            out.push(Finding::new(
-                fc.path,
-                c.line,
-                c.col,
-                RuleId::SL041,
-                format!("Narrative comment: \"{}\"", clip(t, 60)),
-            ));
-        } else if line_kind && !continuation && !fc.code_lines.contains_key(&c.line) {
-            let next = (c.line + 1..=c.line + 2)
-                .find_map(|k| fc.code_lines.get(&k))
-                .copied()
-                .unwrap_or("");
-            if text::is_obvious_comment(t, next) {
+/// The single most specific finding for one comment, if any.
+fn classify_comment(fc: &FileCtx, c: &Comment, t: &str, continuation: bool) -> Option<(RuleId, String)> {
+    if text::RX_ELISION.is_match(t) {
+        return Some((RuleId::SL001, format!("Elision: \"{}\"", clip(t, 60))));
+    }
+    if text::RX_CHAT.is_match(t) {
+        return Some((RuleId::SL002, format!("Chat residue: \"{}\"", clip(t, 60))));
+    }
+    if c.kind != CommentKind::Line || continuation {
+        return None;
+    }
+    if text::RX_HEDGE.is_match(t) {
+        return Some((RuleId::SL042, format!("Admitted shortcut: \"{}\"", clip(t, 60))));
+    }
+    if text::RX_NARRATIVE.is_match(t) {
+        return Some((RuleId::SL041, format!("Narrative comment: \"{}\"", clip(t, 60))));
+    }
+    if fc.code_lines.contains_key(&c.line) {
+        return None;
+    }
+    let next = (c.line + 1..=c.line + 2).find_map(|k| fc.code_lines.get(&k)).copied().unwrap_or("");
+    text::is_obvious_comment(t, next).then(|| (RuleId::SL040, format!("Restates the code: \"{}\"", clip(t, 60))))
+}
+
+/// Runs of two or more consecutive line comments that read as code.
+fn commented_out_code(fc: &FileCtx) -> Vec<Finding> {
+    let codeish: Vec<&Comment> = fc
+        .comments
+        .iter()
+        .filter(|c| c.kind == CommentKind::Line)
+        .filter(|c| text::RX_CODEISH.is_match(c.text.trim()) && !text::RX_EXAMPLE.is_match(&c.text))
+        .collect();
+    let mut out = Vec::new();
+    let mut start = 0;
+    for i in 1..=codeish.len() {
+        let breaks = i == codeish.len() || codeish[i].line != codeish[i - 1].line + 1;
+        if breaks {
+            if i - start >= 2 {
+                let first = codeish[start];
                 out.push(Finding::new(
                     fc.path,
-                    c.line,
-                    c.col,
-                    RuleId::SL040,
-                    format!("Restates the code: \"{}\"", clip(t, 60)),
+                    first.line,
+                    first.col,
+                    RuleId::SL044,
+                    format!("{} lines of commented-out code", i - start),
                 ));
             }
+            start = i;
         }
-        if line_kind && text::RX_CODEISH.is_match(t) && !text::RX_EXAMPLE.is_match(t) {
-            if !run.is_empty() && c.line != prev_ln + 1 {
-                flush(&mut run, out);
-            }
-            run.push((c.line, c.col));
-        } else {
-            flush(&mut run, out);
-        }
-        prev_ln = c.line;
     }
-    flush(&mut run, out);
+    out
+}
 
+fn comment_density(fc: &FileCtx) -> Option<Finding> {
     let comment_lines: HashSet<usize> = fc
         .comments
         .iter()
@@ -319,20 +292,11 @@ fn comment_rules(fc: &FileCtx, out: &mut Vec<Finding>) {
         .map(|c| c.line)
         .collect();
     let n_code = fc.code_lines.len();
-    if n_code >= 20 && comment_lines.len() as f64 / n_code as f64 > 0.6 {
-        out.push(Finding::new(
-            fc.path,
-            1,
-            1,
-            RuleId::SL045,
-            format!(
-                "{} comment lines for {} lines of code ({:.0}%)",
-                comment_lines.len(),
-                n_code,
-                100.0 * comment_lines.len() as f64 / n_code as f64
-            ),
-        ));
-    }
+    let ratio = comment_lines.len() as f64 / n_code.max(1) as f64;
+    (n_code >= 20 && ratio > 0.6).then(|| {
+        let msg = format!("{} comment lines for {n_code} lines of code ({:.0}%)", comment_lines.len(), 100.0 * ratio);
+        Finding::new(fc.path, 1, 1, RuleId::SL045, msg)
+    })
 }
 
 /// Markdown fences, chat prose outside comments, placeholder secrets in strings.
@@ -344,39 +308,22 @@ fn literal_rules(fc: &FileCtx, out: &mut Vec<Finding>) {
         }
         let t = raw.trim();
         if t.starts_with("```") {
-            out.push(Finding::new(
-                fc.path,
-                ln,
-                1,
-                RuleId::SL003,
-                "Markdown fence in source code",
-            ));
+            out.push(Finding::new(fc.path, ln, 1, RuleId::SL003, "Markdown fence in source code"));
         } else if fc.code_lines.contains_key(&ln)
             && text::RX_CHAT.is_match(t)
             && !t.starts_with(['\'', '"', '`'])
             && !t.contains([';', '{', '}', '(', ')', '='])
         {
-            out.push(Finding::new(
-                fc.path,
-                ln,
-                1,
-                RuleId::SL002,
-                format!("Chat prose in code: \"{}\"", clip(t, 60)),
-            ));
+            out.push(Finding::new(fc.path, ln, 1, RuleId::SL002, format!("Chat prose in code: \"{}\"", clip(t, 60))));
         }
     }
     let mut stack = vec![fc.tree.root_node()];
     let mut cursor = fc.tree.walk();
     while let Some(n) = stack.pop() {
-        if matches!(n.kind(), "string" | "template_string") {
+        if STRING_KINDS.contains(&n.kind()) {
             let s = fc.text(n).trim_matches(|c| matches!(c, '\'' | '"' | '`'));
             if let Some(m) = text::RX_SECRET.find(s) {
-                fc.push(
-                    out,
-                    n,
-                    RuleId::SL004,
-                    format!("Placeholder: \"{}\"", clip(m.as_str(), 40)),
-                );
+                fc.push(out, n, RuleId::SL004, format!("Placeholder: \"{}\"", clip(m.as_str(), 40)));
             }
             continue;
         }
@@ -397,9 +344,7 @@ pub fn each_node<'t>(root: Node<'t>, mut f: impl FnMut(Node<'t>)) {
 
 pub fn named_children(n: Node) -> Vec<Node> {
     let mut c = n.walk();
-    n.named_children(&mut c)
-        .filter(|k| k.kind() != "comment")
-        .collect()
+    n.named_children(&mut c).filter(|k| k.kind() != "comment").collect()
 }
 
 pub fn ancestors(n: Node) -> impl Iterator<Item = Node> {

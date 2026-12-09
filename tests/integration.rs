@@ -15,12 +15,7 @@ fn workspace(fixture: &str) -> PathBuf {
         fixture
     ));
     let _ = std::fs::remove_dir_all(&dst);
-    copy_dir(
-        &Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fixtures")
-            .join(fixture),
-        &dst,
-    );
+    copy_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(fixture), &dst);
     dst
 }
 
@@ -38,28 +33,16 @@ fn copy_dir(src: &Path, dst: &Path) {
 
 fn sloplens(args: &[&str], cwd: &Path, stdin: Option<&str>) -> (i32, String) {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_sloplens"));
-    cmd.args(args)
-        .current_dir(cwd)
-        .env_remove("CLAUDE_PROJECT_DIR")
-        .stdout(Stdio::piped())
-        .stdin(Stdio::piped());
+    cmd.args(args).current_dir(cwd).env_remove("CLAUDE_PROJECT_DIR").stdout(Stdio::piped()).stdin(Stdio::piped());
     let mut child = cmd.spawn().unwrap();
     if let Some(input) = stdin {
         use std::io::Write;
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(input.as_bytes())
-            .unwrap();
+        child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
     } else {
         drop(child.stdin.take());
     }
     let out = child.wait_with_output().unwrap();
-    (
-        out.status.code().unwrap_or(-1),
-        String::from_utf8_lossy(&out.stdout).into_owned(),
-    )
+    (out.status.code().unwrap_or(-1), String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 fn scan_json(dir: &Path) -> (i32, Value) {
@@ -72,13 +55,7 @@ fn rules_hit(v: &Value) -> Vec<String> {
         .as_array()
         .unwrap()
         .iter()
-        .flat_map(|f| {
-            f["findings"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|x| x["rule"].as_str().unwrap().to_string())
-        })
+        .flat_map(|f| f["findings"].as_array().unwrap().iter().map(|x| x["rule"].as_str().unwrap().to_string()))
         .collect();
     r.sort();
     r.dedup();
@@ -87,14 +64,7 @@ fn rules_hit(v: &Value) -> Vec<String> {
 
 fn git(dir: &Path, args: &[&str]) {
     let ok = Command::new("git")
-        .args([
-            "-c",
-            "user.email=t@t",
-            "-c",
-            "user.name=t",
-            "-c",
-            "commit.gpgsign=false",
-        ])
+        .args(["-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false"])
         .args(args)
         .current_dir(dir)
         .output()
@@ -112,8 +82,8 @@ fn sloppy_typescript_is_critical_and_fails() {
     assert_eq!(v["summary"]["band"], "critical");
     let hit = rules_hit(&v);
     for r in [
-        "SL001", "SL002", "SL004", "SL010", "SL020", "SL021", "SL030", "SL040", "SL041", "SL042",
-        "SL044", "SL050", "SL051", "SL052", "SL070", "SL080",
+        "SL001", "SL002", "SL004", "SL010", "SL020", "SL021", "SL030", "SL040", "SL041", "SL042", "SL044", "SL050",
+        "SL051", "SL052", "SL070", "SL080",
     ] {
         assert!(hit.contains(&r.to_string()), "expected {r} in {hit:?}");
     }
@@ -126,9 +96,23 @@ fn sloppy_python_is_high_or_worse() {
     assert_eq!(code, 1);
     assert!(v["summary"]["score"].as_f64().unwrap() >= 50.0);
     let hit = rules_hit(&v);
+    for r in
+        ["SL010", "SL011", "SL021", "SL030", "SL040", "SL041", "SL043", "SL050", "SL051", "SL052", "SL054", "SL070"]
+    {
+        assert!(hit.contains(&r.to_string()), "expected {r} in {hit:?}");
+    }
+}
+
+#[test]
+fn sloppy_rust_is_critical() {
+    let dir = workspace("rs-sloppy");
+    let (code, v) = scan_json(&dir);
+    assert_eq!(code, 1);
+    assert_eq!(v["summary"]["band"], "critical");
+    let hit = rules_hit(&v);
     for r in [
-        "SL010", "SL011", "SL021", "SL030", "SL040", "SL041", "SL043", "SL050", "SL051", "SL052",
-        "SL054", "SL070",
+        "SL001", "SL002", "SL004", "SL010", "SL020", "SL022", "SL030", "SL040", "SL041", "SL042", "SL050", "SL051",
+        "SL052", "SL070", "SL080",
     ] {
         assert!(hit.contains(&r.to_string()), "expected {r} in {hit:?}");
     }
@@ -136,16 +120,11 @@ fn sloppy_python_is_high_or_worse() {
 
 #[test]
 fn clean_projects_score_zero() {
-    for f in ["ts-clean", "py-clean"] {
+    for f in ["ts-clean", "py-clean", "rs-clean"] {
         let dir = workspace(f);
         let (code, v) = scan_json(&dir);
         assert_eq!(code, 0, "{f}");
-        assert_eq!(
-            v["summary"]["score"].as_f64(),
-            Some(0.0),
-            "{f}: {:?}",
-            v["summary"]
-        );
+        assert_eq!(v["summary"]["score"].as_f64(), Some(0.0), "{f}: {:?}", v["summary"]);
     }
 }
 
@@ -164,11 +143,8 @@ fn suppression_comment_hides_a_finding() {
     let dir = workspace("ts-clean");
     let file = dir.join("src/order.service.ts");
     let src = std::fs::read_to_string(&file).unwrap();
-    std::fs::write(
-        &file,
-        format!("{src}\n// sloplens-ignore-next-line SL010\ntry {{ go(); }} catch (e) {{}}\n"),
-    )
-    .unwrap();
+    std::fs::write(&file, format!("{src}\n// sloplens-ignore-next-line SL010\ntry {{ go(); }} catch (e) {{}}\n"))
+        .unwrap();
     let (code, v) = scan_json(&dir);
     assert_eq!(code, 0, "{v}");
 }
@@ -176,17 +152,10 @@ fn suppression_comment_hides_a_finding() {
 #[test]
 fn config_can_turn_a_rule_off() {
     let dir = workspace("py-sloppy");
-    std::fs::write(
-        dir.join(".sloplens.json"),
-        r#"{"severity": {"bare-except": "off"}, "ignore": ["SL070"]}"#,
-    )
-    .unwrap();
+    std::fs::write(dir.join(".sloplens.json"), r#"{"severity": {"bare-except": "off"}, "ignore": ["SL070"]}"#).unwrap();
     let (_, v) = scan_json(&dir);
     let hit = rules_hit(&v);
-    assert!(
-        !hit.contains(&"SL011".to_string()) && !hit.contains(&"SL070".to_string()),
-        "{hit:?}"
-    );
+    assert!(!hit.contains(&"SL011".to_string()) && !hit.contains(&"SL070".to_string()), "{hit:?}");
 }
 
 #[test]
@@ -197,9 +166,7 @@ fn diff_mode_only_reports_added_lines() {
     git(&dir, &["commit", "-qm", "base"]);
     let file = dir.join("src/order.service.ts");
     let mut src = std::fs::read_to_string(&file).unwrap();
-    src.push_str(
-        "\nexport function late(x: number) {\n  try {\n    run(x);\n  } catch (err) {}\n}\n",
-    );
+    src.push_str("\nexport function late(x: number) {\n  try {\n    run(x);\n  } catch (err) {}\n}\n");
     std::fs::write(&file, src).unwrap();
     let (code, out) = sloplens(&["--diff", "HEAD", "--format", "json"], &dir, None);
     let v: Value = serde_json::from_str(&out).unwrap();
@@ -213,9 +180,7 @@ fn diff_mode_only_reports_added_lines() {
 fn post_tool_use_hook_blocks_on_errors() {
     let dir = workspace("ts-sloppy");
     let file = dir.join("src/order.service.ts");
-    let input =
-        serde_json::json!({"tool_name": "Edit", "tool_input": {"file_path": file}, "cwd": dir})
-            .to_string();
+    let input = serde_json::json!({"tool_name": "Edit", "tool_input": {"file_path": file}, "cwd": dir}).to_string();
     let (code, out) = sloplens(&["--hook", "post-tool-use"], &dir, Some(&input));
     assert_eq!(code, 0);
     let v: Value = serde_json::from_str(out.trim()).unwrap();
@@ -235,19 +200,18 @@ fn stop_hook_blocks_then_lets_a_stalled_retry_through() {
     git(&dir, &["init", "-q"]);
     git(&dir, &["add", "-A"]);
     git(&dir, &["commit", "-qm", "base"]);
-    std::fs::write(dir.join("src/new.ts"), "// Now we save it\nexport function processData(d: any) {\n  try { save(d as any); } catch (e) {}\n}\n").unwrap();
+    std::fs::write(
+        dir.join("src/new.ts"),
+        "// Now we save it\nexport function processData(d: any) {\n  try { save(d as any); } catch (e) {}\n}\n",
+    )
+    .unwrap();
     let session = format!("it-{}", std::process::id());
-    let first = serde_json::json!({"session_id": session, "cwd": dir, "stop_hook_active": false})
-        .to_string();
+    let first = serde_json::json!({"session_id": session, "cwd": dir, "stop_hook_active": false}).to_string();
     let (_, out) = sloplens(&["--hook", "stop"], &dir, Some(&first));
     assert!(out.contains("\"block\""), "first stop must block: {out}");
-    let retry = serde_json::json!({"session_id": session, "cwd": dir, "stop_hook_active": true})
-        .to_string();
+    let retry = serde_json::json!({"session_id": session, "cwd": dir, "stop_hook_active": true}).to_string();
     let (_, out) = sloplens(&["--hook", "stop"], &dir, Some(&retry));
-    assert!(
-        out.trim().is_empty(),
-        "a retry with no progress must be let through: {out}"
-    );
+    assert!(out.trim().is_empty(), "a retry with no progress must be let through: {out}");
 }
 
 #[test]

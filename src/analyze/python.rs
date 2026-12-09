@@ -14,25 +14,16 @@ static LOG_CALL: LazyLock<Regex> = LazyLock::new(|| {
 });
 static RX_NOT_ISINSTANCE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^not\s+isinstance\(\s*(\w+)\s*,\s*([\w.]+)").unwrap());
-static RX_IS_NONE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(\w+)\s+(is|==)\s+None$").unwrap());
-static RX_OPTIONALISH: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"Optional|None|Any|Union|object|\|").unwrap());
-static RX_BLANKET: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(type:\s*ignore|noqa)\s*$").unwrap());
+static RX_IS_NONE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\w+)\s+(is|==)\s+None$").unwrap());
+static RX_OPTIONALISH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Optional|None|Any|Union|object|\|").unwrap());
+static RX_BLANKET: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(type:\s*ignore|noqa)\s*$").unwrap());
 static RX_SIBLING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^((self|cls)\.)?\w+$").unwrap());
 
 pub fn analyze(fc: &FileCtx, ctx: &mut Context, out: &mut Vec<Finding>) {
     for c in &fc.comments {
         let t = c.text.trim();
         if RX_BLANKET.is_match(t) {
-            out.push(Finding::new(
-                fc.path,
-                c.line,
-                c.col,
-                RuleId::SL022,
-                format!("\"# {t}\" without a rule code"),
-            ));
+            out.push(Finding::new(fc.path, c.line, c.col, RuleId::SL022, format!("\"# {t}\" without a rule code")));
         }
     }
 
@@ -60,14 +51,8 @@ pub fn analyze(fc: &FileCtx, ctx: &mut Context, out: &mut Vec<Finding>) {
 }
 
 fn exception_type<'t>(fc: &FileCtx<'t>, n: Node<'t>) -> Option<&'t str> {
-    let first = named_children(n)
-        .into_iter()
-        .find(|c| c.kind() != "block")?;
-    let ty = if first.kind() == "as_pattern" {
-        named_children(first).into_iter().next()?
-    } else {
-        first
-    };
+    let first = named_children(n).into_iter().find(|c| c.kind() != "block")?;
+    let ty = if first.kind() == "as_pattern" { named_children(first).into_iter().next()? } else { first };
     Some(fc.text(ty))
 }
 
@@ -84,19 +69,12 @@ fn is_log_only(fc: &FileCtx, s: Node) -> bool {
         return false;
     }
     named_children(s).first().is_some_and(|call| {
-        call.kind() == "call"
-            && call
-                .child_by_field_name("function")
-                .is_some_and(|f| LOG_CALL.is_match(fc.text(f)))
+        call.kind() == "call" && call.child_by_field_name("function").is_some_and(|f| LOG_CALL.is_match(fc.text(f)))
     })
 }
 
 fn block_statements(n: Node) -> Vec<Node> {
-    named_children(n)
-        .into_iter()
-        .find(|c| c.kind() == "block")
-        .map(named_children)
-        .unwrap_or_default()
+    named_children(n).into_iter().find(|c| c.kind() == "block").map(named_children).unwrap_or_default()
 }
 
 fn except_rules(fc: &FileCtx, n: Node, out: &mut Vec<Finding>) {
@@ -106,26 +84,11 @@ fn except_rules(fc: &FileCtx, n: Node, out: &mut Vec<Finding>) {
     if ty.is_none() {
         fc.push(out, n, RuleId::SL011, "Bare except:");
     }
-    let label = ty
-        .map(|t| format!("except {t}"))
-        .unwrap_or_else(|| "except".into());
+    let label = ty.map(|t| format!("except {t}")).unwrap_or_else(|| "except".into());
     if broad && !body.is_empty() && body.iter().all(|s| is_noop(fc, *s)) {
-        fc.push(
-            out,
-            n,
-            RuleId::SL010,
-            format!("{label}: pass — the error disappears"),
-        );
-    } else if broad
-        && !body.is_empty()
-        && body.iter().all(|s| is_log_only(fc, *s) || is_noop(fc, *s))
-    {
-        fc.push(
-            out,
-            n,
-            RuleId::SL010,
-            format!("{label} only logs and carries on"),
-        );
+        fc.push(out, n, RuleId::SL010, format!("{label}: pass — the error disappears"));
+    } else if broad && !body.is_empty() && body.iter().all(|s| is_log_only(fc, *s) || is_noop(fc, *s)) {
+        fc.push(out, n, RuleId::SL010, format!("{label} only logs and carries on"));
     } else if ty.is_some() && broad {
         fc.push(out, n, RuleId::SL012, format!("Broad {label}"));
     }
@@ -135,9 +98,7 @@ fn body_without_docstring(body: Node) -> Vec<Node> {
     let mut stmts = named_children(body);
     if let Some(first) = stmts.first() {
         let is_doc = first.kind() == "expression_statement"
-            && named_children(*first)
-                .first()
-                .is_some_and(|c| c.kind() == "string");
+            && named_children(*first).first().is_some_and(|c| c.kind() == "string");
         if is_doc {
             stmts.remove(0);
         }
@@ -150,18 +111,9 @@ fn function_context<'t>(fc: &FileCtx, n: Node<'t>) -> (Option<Node<'t>>, HashSet
     let mut decos = HashSet::new();
     let mut holder = n;
     if let Some(p) = n.parent().filter(|p| p.kind() == "decorated_definition") {
-        for d in named_children(p)
-            .into_iter()
-            .filter(|c| c.kind() == "decorator")
-        {
+        for d in named_children(p).into_iter().filter(|c| c.kind() == "decorator") {
             let txt = fc.text(d).trim_start_matches('@');
-            let name = txt
-                .split('(')
-                .next()
-                .unwrap_or("")
-                .rsplit('.')
-                .next()
-                .unwrap_or("");
+            let name = txt.split('(').next().unwrap_or("").rsplit('.').next().unwrap_or("");
             decos.insert(name.to_string());
         }
         holder = p;
@@ -181,16 +133,7 @@ fn class_bases(fc: &FileCtx, class: Node) -> Vec<String> {
             named_children(s)
                 .into_iter()
                 .filter(|a| matches!(a.kind(), "identifier" | "attribute" | "subscript"))
-                .map(|a| {
-                    fc.text(a)
-                        .split('[')
-                        .next()
-                        .unwrap_or("")
-                        .rsplit('.')
-                        .next()
-                        .unwrap_or("")
-                        .to_string()
-                })
+                .map(|a| fc.text(a).split('[').next().unwrap_or("").rsplit('.').next().unwrap_or("").to_string())
                 .collect()
         })
         .unwrap_or_default()
@@ -208,185 +151,101 @@ fn params(fc: &FileCtx, n: Node) -> Option<Vec<Param>> {
         let (name, ann, default_none) = match p.kind() {
             "identifier" => (fc.text(p).to_string(), None, false),
             "typed_parameter" => {
-                let id = named_children(p)
-                    .into_iter()
-                    .find(|c| c.kind() == "identifier");
+                let id = named_children(p).into_iter().find(|c| c.kind() == "identifier");
                 id?;
-                (
-                    fc.text(id?).to_string(),
-                    p.child_by_field_name("type")
-                        .map(|t| fc.text(t).to_string()),
-                    false,
-                )
+                (fc.text(id?).to_string(), p.child_by_field_name("type").map(|t| fc.text(t).to_string()), false)
             }
             "default_parameter" | "typed_default_parameter" => {
                 let name = fc.text(p.child_by_field_name("name")?).to_string();
-                let none = p
-                    .child_by_field_name("value")
-                    .is_some_and(|v| fc.text(v) == "None");
-                (
-                    name,
-                    p.child_by_field_name("type")
-                        .map(|t| fc.text(t).to_string()),
-                    none,
-                )
+                let none = p.child_by_field_name("value").is_some_and(|v| fc.text(v) == "None");
+                (name, p.child_by_field_name("type").map(|t| fc.text(t).to_string()), none)
             }
             "list_splat_pattern" | "dictionary_splat_pattern" => return None,
             _ => continue,
         };
-        out.push(Param {
-            name,
-            annotation: ann,
-            default_none,
-        });
+        out.push(Param { name, annotation: ann, default_none });
     }
     Some(out)
 }
 
 fn function_rules(fc: &FileCtx, n: Node, out: &mut Vec<Finding>) {
-    let Some(name_node) = n.child_by_field_name("name") else {
-        return;
-    };
+    let (Some(name_node), Some(body)) = (n.child_by_field_name("name"), n.child_by_field_name("body")) else { return };
     let name = fc.text(name_node);
-    let Some(body) = n.child_by_field_name("body") else {
-        return;
-    };
     let stmts = body_without_docstring(body);
-    let (class, decos) = function_context(fc, n);
-    let bases: HashSet<String> = class
-        .map(|c| class_bases(fc, c))
-        .unwrap_or_default()
-        .into_iter()
-        .collect();
-    let abstractish = decos.iter().any(|d| {
-        matches!(
-            d.as_str(),
-            "abstractmethod" | "overload" | "abstractproperty"
-        )
-    }) || bases.contains("Protocol")
-        || bases.contains("ABC");
-
-    // stub
-    if !abstractish && stmts.len() == 1 {
-        let s = stmts[0];
-        let raises_ni = s.kind() == "raise_statement" && fc.text(s).contains("NotImplementedError");
-        let is_method = class.is_some();
-        let overrides = bases
-            .iter()
-            .any(|b| !matches!(b.as_str(), "object" | "Exception" | "BaseException"));
-        let is_pass = s.kind() == "pass_statement";
-        if (raises_ni && !is_method)
-            || (is_pass && (!is_method || overrides) && !name.starts_with('_'))
-        {
-            fc.push(
-                out,
-                name_node,
-                RuleId::SL030,
-                format!("\"{name}\" is not implemented"),
-            );
-        }
-    }
-    // long
+    stub_rule(fc, n, name_node, &stmts, out);
     let len = n.end_position().row - n.start_position().row + 1;
     if len > 60 {
-        fc.push(
-            out,
-            name_node,
-            RuleId::SL053,
-            format!("\"{name}\" is {len} lines long"),
-        );
+        fc.push(out, name_node, RuleId::SL053, format!("\"{name}\" is {len} lines long"));
     }
     if RX_GENERIC_NAME.is_match(name) {
-        fc.push(
-            out,
-            name_node,
-            RuleId::SL052,
-            format!("Filler name \"{name}\""),
-        );
+        fc.push(out, name_node, RuleId::SL052, format!("Filler name \"{name}\""));
     }
     let Some(ps) = params(fc, n) else { return };
-    let plain: Vec<&str> = ps
-        .iter()
-        .map(|p| p.name.as_str())
-        .filter(|p| !matches!(*p, "self" | "cls"))
-        .collect();
+    wrapper_rule(fc, name_node, &stmts, &ps, out);
+    defensive_rule(fc, body, &ps, out);
+}
 
-    // pass-through wrapper
-    if !plain.is_empty()
-        && stmts.len() == 1
-        && stmts[0].kind() == "return_statement"
-        && !name.starts_with("__")
-    {
-        let mut val = named_children(stmts[0]).into_iter().next();
-        if let Some(v) = val.filter(|v| v.kind() == "await") {
-            val = named_children(v).into_iter().next();
-        }
-        if let Some(call) = val.filter(|v| v.kind() == "call") {
-            let inner = call
-                .child_by_field_name("function")
-                .map(|f| fc.text(f))
-                .unwrap_or("");
-            let args = call
-                .child_by_field_name("arguments")
-                .map(named_children)
-                .unwrap_or_default();
-            let all_idents = args.iter().all(|a| a.kind() == "identifier");
-            let names: Vec<&str> = args.iter().map(|a| fc.text(*a)).collect();
-            let sibling = RX_SIBLING.is_match(inner);
-            if all_idents && names == plain && sibling && inner.rsplit('.').next() != Some(name) {
-                fc.push(
-                    out,
-                    name_node,
-                    RuleId::SL050,
-                    format!("\"{name}\" only forwards to \"{inner}\""),
-                );
-            }
-        }
+fn stub_rule(fc: &FileCtx, n: Node, name_node: Node, stmts: &[Node], out: &mut Vec<Finding>) {
+    let [s] = stmts else { return };
+    let name = fc.text(name_node);
+    let (class, decos) = function_context(fc, n);
+    let bases: HashSet<String> = class.map(|c| class_bases(fc, c)).unwrap_or_default().into_iter().collect();
+    let abstractish = decos.iter().any(|d| matches!(d.as_str(), "abstractmethod" | "overload" | "abstractproperty"))
+        || bases.contains("Protocol")
+        || bases.contains("ABC");
+    if abstractish {
+        return;
     }
+    let raises_ni = s.kind() == "raise_statement" && fc.text(*s).contains("NotImplementedError");
+    let is_method = class.is_some();
+    let overrides = bases.iter().any(|b| !matches!(b.as_str(), "object" | "Exception" | "BaseException"));
+    let is_pass = s.kind() == "pass_statement";
+    if (raises_ni && !is_method) || (is_pass && (!is_method || overrides) && !name.starts_with('_')) {
+        fc.push(out, name_node, RuleId::SL030, format!("\"{name}\" is not implemented"));
+    }
+}
 
-    // defensive overcheck
+fn wrapper_rule(fc: &FileCtx, name_node: Node, stmts: &[Node], ps: &[Param], out: &mut Vec<Finding>) {
+    let name = fc.text(name_node);
+    let plain: Vec<&str> = ps.iter().map(|p| p.name.as_str()).filter(|p| !matches!(*p, "self" | "cls")).collect();
+    let [ret] = stmts else { return };
+    if plain.is_empty() || ret.kind() != "return_statement" || name.starts_with("__") {
+        return;
+    }
+    let mut val = named_children(*ret).into_iter().next();
+    if let Some(v) = val.filter(|v| v.kind() == "await") {
+        val = named_children(v).into_iter().next();
+    }
+    let Some(call) = val.filter(|v| v.kind() == "call") else { return };
+    let inner = call.child_by_field_name("function").map(|f| fc.text(f)).unwrap_or("");
+    let args = call.child_by_field_name("arguments").map(named_children).unwrap_or_default();
+    let names: Vec<&str> = args.iter().map(|a| fc.text(*a)).collect();
+    let all_idents = args.iter().all(|a| a.kind() == "identifier");
+    if all_idents && names == plain && RX_SIBLING.is_match(inner) && inner.rsplit('.').next() != Some(name) {
+        fc.push(out, name_node, RuleId::SL050, format!("\"{name}\" only forwards to \"{inner}\""));
+    }
+}
+
+fn defensive_rule(fc: &FileCtx, body: Node, ps: &[Param], out: &mut Vec<Finding>) {
     let ann: HashMap<&str, &str> = ps
         .iter()
         .filter(|p| !p.default_none)
-        .filter_map(|p| {
-            p.annotation
-                .as_deref()
-                .filter(|a| !RX_OPTIONALISH.is_match(a))
-                .map(|a| (p.name.as_str(), a))
-        })
+        .filter_map(|p| p.annotation.as_deref().filter(|a| !RX_OPTIONALISH.is_match(a)).map(|a| (p.name.as_str(), a)))
         .collect();
     if ann.is_empty() {
         return;
     }
     each_node(body, |s| {
-        if s.kind() != "if_statement" {
-            return;
-        }
-        let Some(cond) = s.child_by_field_name("condition") else {
-            return;
-        };
+        let Some(cond) = s.child_by_field_name("condition").filter(|_| s.kind() == "if_statement") else { return };
         let ct = fc.text(cond).trim();
-        let target = if let Some(m) = RX_NOT_ISINSTANCE.captures(ct) {
-            let (var, ty) = (m.get(1).unwrap().as_str(), m.get(2).unwrap().as_str());
-            ann.get(var)
-                .filter(|a| a.split('[').next() == Some(ty))
-                .map(|_| var)
-        } else {
-            RX_IS_NONE
-                .captures(ct)
-                .map(|m| m.get(1).unwrap().as_str())
-                .filter(|v| ann.contains_key(v))
+        let target = match RX_NOT_ISINSTANCE.captures(ct) {
+            Some(m) => {
+                ann.get(&m[1]).filter(|a| a.split('[').next() == Some(&m[2])).map(|_| m.get(1).unwrap().as_str())
+            }
+            None => RX_IS_NONE.captures(ct).map(|m| m.get(1).unwrap().as_str()).filter(|v| ann.contains_key(v)),
         };
         if let Some(v) = target {
-            fc.push(
-                out,
-                s,
-                RuleId::SL054,
-                format!(
-                    "\"{v}: {}\" is already typed; the check is redundant",
-                    ann[v]
-                ),
-            );
+            fc.push(out, s, RuleId::SL054, format!("\"{v}: {}\" is already typed; the check is redundant", ann[v]));
         }
     });
 }
@@ -397,9 +256,7 @@ fn class_facts(fc: &FileCtx, n: Node, ctx: &mut Context) {
     };
     let bases = class_bases(fc, n);
     let has_metaclass = n.child_by_field_name("superclasses").is_some_and(|s| {
-        named_children(s)
-            .iter()
-            .any(|a| a.kind() == "keyword_argument" && fc.text(*a).starts_with("metaclass"))
+        named_children(s).iter().any(|a| a.kind() == "keyword_argument" && fc.text(*a).starts_with("metaclass"))
     });
     if bases.iter().any(|b| b == "ABC" || b == "Protocol") || has_metaclass {
         let (l, c) = fc.at(name);
@@ -412,9 +269,7 @@ fn class_facts(fc: &FileCtx, n: Node, ctx: &mut Context) {
 
 fn import_guarded(fc: &FileCtx, n: Node) -> bool {
     ancestors(n).any(|a| match a.kind() {
-        "if_statement" => a
-            .child_by_field_name("condition")
-            .is_some_and(|c| fc.text(c).contains("TYPE_CHECKING")),
+        "if_statement" => a.child_by_field_name("condition").is_some_and(|c| fc.text(c).contains("TYPE_CHECKING")),
         "try_statement" => named_children(a).iter().any(|h| {
             h.kind() == "except_clause"
                 && exception_type(fc, *h)
@@ -436,25 +291,14 @@ fn import_rules(fc: &FileCtx, n: Node, ctx: &mut Context, out: &mut Vec<Finding>
     } else {
         named_children(n)
             .into_iter()
-            .map(|c| {
-                if c.kind() == "aliased_import" {
-                    c.child_by_field_name("name").unwrap_or(c)
-                } else {
-                    c
-                }
-            })
+            .map(|c| if c.kind() == "aliased_import" { c.child_by_field_name("name").unwrap_or(c) } else { c })
             .map(|c| fc.text(c).to_string())
             .collect()
     };
     for m in modules {
         let top = m.split('.').next().unwrap_or("");
         if ctx.python_import_missing(fc.path, top) {
-            fc.push(
-                out,
-                n,
-                RuleId::SL070,
-                format!("\"{top}\" is not declared in requirements/pyproject"),
-            );
+            fc.push(out, n, RuleId::SL070, format!("\"{top}\" is not declared in requirements/pyproject"));
         }
     }
 }

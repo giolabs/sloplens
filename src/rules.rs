@@ -101,7 +101,7 @@ pub static RULES: &[Rule] = &[
         category: C::Artifact,
         severity: E,
         weight: 8,
-        langs: "ts,py",
+        langs: "ts,py,rs",
         description: "Elision comment: the agent truncated code (\"... rest of code unchanged\").",
         fix: "Restore the omitted code from git or ask the agent for the complete file.",
         linters: "",
@@ -112,7 +112,7 @@ pub static RULES: &[Rule] = &[
         category: C::Artifact,
         severity: E,
         weight: 8,
-        langs: "ts,py",
+        langs: "ts,py,rs",
         description: "Assistant chat text left in the code (\"Here's the updated...\", \"Certainly!\").",
         fix: "Delete the conversational text.",
         linters: "",
@@ -123,7 +123,7 @@ pub static RULES: &[Rule] = &[
         category: C::Artifact,
         severity: E,
         weight: 8,
-        langs: "ts,py",
+        langs: "ts,py,rs",
         description: "Markdown code fence (```) inside a source file.",
         fix: "Delete the ``` lines left over from copy/paste.",
         linters: "",
@@ -134,7 +134,7 @@ pub static RULES: &[Rule] = &[
         category: C::Artifact,
         severity: E,
         weight: 6,
-        langs: "ts,py",
+        langs: "ts,py,rs",
         description: "Placeholder credential or value in a string literal.",
         fix: "Read the value from config or the environment and fail when it is missing.",
         linters: "eslint-plugin-no-secrets · ruff S105/S106",
@@ -145,10 +145,10 @@ pub static RULES: &[Rule] = &[
         category: C::ErrorHandling,
         severity: E,
         weight: 7,
-        langs: "ts,py",
-        description: "Empty catch, or a catch that only logs and carries on: the error disappears.",
+        langs: "ts,py,rs",
+        description: "Empty catch, a catch that only logs and carries on, or (Rust) `let _ =` on a call, `.ok();`, `Err(_) => {}`: the error disappears.",
         fix: "Handle the error, rethrow it, or stop catching it.",
-        linters: "eslint no-empty · ruff S110, BLE001, SIM105",
+        linters: "eslint no-empty · ruff S110, BLE001 · clippy let_underscore_must_use",
     },
     Rule {
         id: R::SL011,
@@ -178,10 +178,10 @@ pub static RULES: &[Rule] = &[
         category: C::Types,
         severity: E,
         weight: 5,
-        langs: "ts",
-        description: "Type-system escape hatch (as any, as unknown as T, @ts-ignore).",
+        langs: "ts,rs",
+        description: "Type-system escape hatch (as any, as unknown as T, @ts-ignore; unsafe without a SAFETY comment).",
         fix: "Type the value properly or narrow it with a type guard.",
-        linters: "@typescript-eslint/no-explicit-any, ban-ts-comment, no-unsafe-*",
+        linters: "@typescript-eslint/no-explicit-any, ban-ts-comment · clippy undocumented_unsafe_blocks",
     },
     Rule {
         id: R::SL021,
@@ -200,8 +200,8 @@ pub static RULES: &[Rule] = &[
         category: C::Types,
         severity: W,
         weight: 3,
-        langs: "ts,py",
-        description: "Suppression without a specific rule (eslint-disable, # type: ignore, # noqa).",
+        langs: "ts,py,rs",
+        description: "Suppression without a specific rule (eslint-disable, # type: ignore, # noqa, crate-wide #![allow(...)]).",
         fix: "Name the rule you suppress and say why.",
         linters: "eslint-comments/no-unlimited-disable · ruff PGH003, PGH004",
     },
@@ -211,10 +211,10 @@ pub static RULES: &[Rule] = &[
         category: C::Stubs,
         severity: E,
         weight: 6,
-        langs: "ts,py",
-        description: "Unimplemented function (pass, NotImplementedError, throw new Error('Not implemented')).",
+        langs: "ts,py,rs",
+        description: "Unimplemented function (pass, NotImplementedError, throw new Error('Not implemented'), todo!(), unimplemented!()).",
         fix: "Implement it or delete it; do not ship stubs.",
-        linters: "ruff PIE790 (partial)",
+        linters: "ruff PIE790 (partial) · clippy todo, unimplemented",
     },
     Rule {
         id: R::SL040,
@@ -222,7 +222,7 @@ pub static RULES: &[Rule] = &[
         category: C::Comments,
         severity: W,
         weight: 1,
-        langs: "ts,py",
+        langs: "ts,py,rs",
         description: "The comment restates the next line of code.",
         fix: "Delete it, or explain why instead of what.",
         linters: "",
@@ -233,7 +233,7 @@ pub static RULES: &[Rule] = &[
         category: C::Comments,
         severity: W,
         weight: 2,
-        langs: "ts,py",
+        langs: "ts,py,rs",
         description: "Narrative or diff-anchored comment (\"Now we...\", \"Step 1:\", \"Added error handling\").",
         fix: "Delete it: history belongs in the commit message, not the code.",
         linters: "",
@@ -244,7 +244,7 @@ pub static RULES: &[Rule] = &[
         category: C::Comments,
         severity: W,
         weight: 3,
-        langs: "ts,py",
+        langs: "ts,py,rs",
         description: "Comment admitting a shortcut (\"for now\", \"should work\", \"in a real app...\").",
         fix: "Resolve the shortcut or open a ticket and reference it.",
         linters: "eslint no-warning-comments (partial)",
@@ -255,7 +255,7 @@ pub static RULES: &[Rule] = &[
         category: C::Comments,
         severity: W,
         weight: 1,
-        langs: "ts,py",
+        langs: "ts,py,rs",
         description: "TODO/FIXME/HACK/XXX without a ticket reference.",
         fix: "Resolve it or add a ticket ID.",
         linters: "eslint no-warning-comments · ruff FIX, TD",
@@ -266,7 +266,7 @@ pub static RULES: &[Rule] = &[
         category: C::Comments,
         severity: W,
         weight: 2,
-        langs: "ts,py",
+        langs: "ts,py,rs",
         description: "Block of commented-out code.",
         fix: "Delete it; git keeps the history.",
         linters: "ruff ERA001 · eslint-plugin-etc/no-commented-out-code",
@@ -277,7 +277,7 @@ pub static RULES: &[Rule] = &[
         category: C::Comments,
         severity: W,
         weight: 3,
-        langs: "ts,py",
+        langs: "ts,py,rs",
         description: "Line-comment density far above normal for the file size.",
         fix: "Keep the comments that explain decisions.",
         linters: "",
@@ -288,7 +288,7 @@ pub static RULES: &[Rule] = &[
         category: C::Design,
         severity: W,
         weight: 3,
-        langs: "ts,py",
+        langs: "ts,py,rs",
         description: "Function that only forwards its arguments to a sibling function.",
         fix: "Call the inner function directly.",
         linters: "",
@@ -299,8 +299,8 @@ pub static RULES: &[Rule] = &[
         category: C::Design,
         severity: W,
         weight: 3,
-        langs: "ts,py",
-        description: "I-prefixed interface, abstract class or ABC with a single implementation.",
+        langs: "ts,py,rs",
+        description: "I-prefixed interface, abstract class, ABC or trait with a single implementation.",
         fix: "Use the concrete class until a second implementation exists.",
         linters: "",
     },
@@ -310,7 +310,7 @@ pub static RULES: &[Rule] = &[
         category: C::Design,
         severity: W,
         weight: 1,
-        langs: "ts,py",
+        langs: "ts,py,rs",
         description: "Filler name (processData, handleData, result2).",
         fix: "Name it after its domain intent.",
         linters: "eslint id-denylist · pylint disallowed-name",
@@ -321,7 +321,7 @@ pub static RULES: &[Rule] = &[
         category: C::Design,
         severity: W,
         weight: 3,
-        langs: "ts,py",
+        langs: "ts,py,rs",
         description: "Function longer than 60 lines (the dominant smell in agent-written code).",
         fix: "Extract named steps.",
         linters: "eslint max-lines-per-function, complexity · ruff C901, PLR0915",
@@ -343,7 +343,7 @@ pub static RULES: &[Rule] = &[
         category: C::Duplication,
         severity: W,
         weight: 4,
-        langs: "ts,py",
+        langs: "ts,py,rs",
         description: "Block of 6+ lines duplicated elsewhere in the scanned code.",
         fix: "Extract a shared function or reuse the existing one.",
         linters: "jscpd · pylint R0801",
@@ -354,8 +354,8 @@ pub static RULES: &[Rule] = &[
         category: C::Dependencies,
         severity: E,
         weight: 6,
-        langs: "ts,py",
-        description: "Import of a package not declared in the manifest: possibly hallucinated (slopsquatting).",
+        langs: "ts,py,rs",
+        description: "Import of a package not declared in package.json, requirements/pyproject or Cargo.toml: possibly hallucinated (slopsquatting).",
         fix: "Check that the package exists and is the right one before adding it.",
         linters: "eslint import/no-extraneous-dependencies · deptry · Socket",
     },
@@ -365,26 +365,21 @@ pub static RULES: &[Rule] = &[
         category: C::Debug,
         severity: W,
         weight: 1,
-        langs: "ts",
-        description: "Leftover console.log or debugger statement.",
+        langs: "ts,rs",
+        description: "Leftover console.log, debugger statement or dbg!().",
         fix: "Use the project logger or delete it.",
-        linters: "eslint no-console, no-debugger · ruff T201",
+        linters: "eslint no-console, no-debugger · clippy dbg_macro",
     },
 ];
 
 pub fn rule(id: RuleId) -> &'static Rule {
-    RULES
-        .iter()
-        .find(|r| r.id == id)
-        .expect("every RuleId has a catalogue entry")
+    RULES.iter().find(|r| r.id == id).expect("every RuleId has a catalogue entry")
 }
 
 pub fn parse_rule(text: &str) -> Option<RuleId> {
     RULES
         .iter()
-        .find(|r| {
-            format!("{:?}", r.id).eq_ignore_ascii_case(text) || r.name.eq_ignore_ascii_case(text)
-        })
+        .find(|r| format!("{:?}", r.id).eq_ignore_ascii_case(text) || r.name.eq_ignore_ascii_case(text))
         .map(|r| r.id)
 }
 
@@ -401,13 +396,7 @@ pub struct Finding {
 }
 
 impl Finding {
-    pub fn new(
-        file: &str,
-        line: usize,
-        col: usize,
-        id: RuleId,
-        message: impl Into<String>,
-    ) -> Self {
+    pub fn new(file: &str, line: usize, col: usize, id: RuleId, message: impl Into<String>) -> Self {
         let r = rule(id);
         Finding {
             file: file.to_string(),

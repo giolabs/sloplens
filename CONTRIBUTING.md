@@ -21,10 +21,14 @@ cargo clippy --all-targets -- -D warnings
 
 CI runs the same checks on Linux, macOS and Windows, plus a build on the minimum supported Rust version (1.90).
 
+## Keep sloplens free of slop
+
+`sloplens .` must report nothing on this repository; CI checks it. Fix the cause of a finding rather than suppressing it.
+
 ## Adding or changing a rule
 
 1. Add the rule to `RULES` in `src/rules.rs`: ID, name, category, severity, weight, description, fix, and the existing linter rules that cover it.
-2. Implement it in `src/analyze/python.rs`, `src/analyze/typescript.rs`, or `src/analyze/mod.rs` when it is shared.
+2. Implement it in `src/analyze/python.rs`, `src/analyze/typescript.rs`, `src/analyze/rust.rs`, or `src/analyze/mod.rs` when it is shared.
 3. Add a case to a sloppy fixture in `tests/fixtures/` and assert it in `tests/integration.rs`. Make sure the clean fixtures still score 0.
 4. Run sloplens on a couple of mature human-written repositories and check the rule does not flood them. Mention the numbers in the pull request.
 5. Regenerate `docs/rules.md` from `sloplens --list-rules --format json` and update the table in the README.

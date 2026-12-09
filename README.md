@@ -2,7 +2,9 @@
 
 **A deterministic linter for AI slop, with a 0–100 Slop Score.** It catches the code that compiles and passes tests but nobody would write by hand: swallowed errors, `as any`, comments that restate the code, stubs, pass-through wrappers, duplicated blocks, hallucinated dependencies, and chat text left in the source.
 
-It runs on TypeScript, JavaScript and Python, parses them with [tree-sitter](https://tree-sitter.github.io/), reports like ESLint, and ships as a **Claude Code plugin** whose hooks make the agent fix its own slop before a task can close.
+It runs on TypeScript, JavaScript, Python and Rust, parses them with [tree-sitter](https://tree-sitter.github.io/), reports like ESLint, and ships as a **Claude Code plugin** whose hooks make the agent fix its own slop before a task can close.
+
+sloplens is checked with sloplens: its own source scores **0.0** (`sloplens .` in this repository).
 
 ```text
 src/order.service.ts  score 82.6
@@ -108,35 +110,35 @@ sloplens --staged --quiet --max-score 25
 
 ## Rules
 
-| Rule | Name | Severity | Weight | Catches |
-| --- | --- | --- | --- | --- |
-| SL001 | `elision-comment` | error | 8 | Elision comment: the agent truncated code ("... rest of code unchanged"). |
-| SL002 | `chat-residue` | error | 8 | Assistant chat text left in the code ("Here's the updated...", "Certainly!"). |
-| SL003 | `markdown-fence` | error | 8 | Markdown code fence (```) inside a source file. |
-| SL004 | `placeholder-secret` | error | 6 | Placeholder credential or value in a string literal. |
-| SL010 | `swallowed-error` | error | 7 | Empty catch, or a catch that only logs and carries on: the error disappears. |
-| SL011 | `bare-except` | error | 6 | Bare except: also catches KeyboardInterrupt and SystemExit. |
-| SL012 | `broad-except` | warning | 2 | except Exception: broad handlers tend to hide bugs. |
-| SL020 | `type-escape` | error | 5 | Type-system escape hatch (as any, as unknown as T, @ts-ignore). |
-| SL021 | `explicit-any` | warning | 1 | Explicit any / Any type. |
-| SL022 | `blanket-suppression` | warning | 3 | Suppression without a specific rule (eslint-disable, # type: ignore, # noqa). |
-| SL030 | `stub-body` | error | 6 | Unimplemented function (pass, NotImplementedError, throw new Error('Not implemented')). |
-| SL040 | `obvious-comment` | warning | 1 | The comment restates the next line of code. |
-| SL041 | `narrative-comment` | warning | 2 | Narrative or diff-anchored comment ("Now we...", "Step 1:", "Added error handling"). |
-| SL042 | `hedging-comment` | warning | 3 | Comment admitting a shortcut ("for now", "should work", "in a real app..."). |
-| SL043 | `todo-left` | warning | 1 | TODO/FIXME/HACK/XXX without a ticket reference. |
-| SL044 | `commented-out-code` | warning | 2 | Block of commented-out code. |
-| SL045 | `comment-density` | warning | 3 | Line-comment density far above normal for the file size. |
-| SL050 | `pass-through-wrapper` | warning | 3 | Function that only forwards its arguments to a sibling function. |
-| SL051 | `single-impl-interface` | warning | 3 | I-prefixed interface, abstract class or ABC with a single implementation. |
-| SL052 | `generic-name` | warning | 1 | Filler name (processData, handleData, result2). |
-| SL053 | `long-function` | warning | 3 | Function longer than 60 lines (the dominant smell in agent-written code). |
-| SL054 | `defensive-overcheck` | warning | 2 | isinstance/None check on a parameter already typed as non-optional. |
-| SL060 | `duplicate-block` | warning | 4 | Block of 6+ lines duplicated elsewhere in the scanned code. |
-| SL070 | `undeclared-import` | error | 6 | Import of a package not declared in the manifest: possibly hallucinated (slopsquatting). |
-| SL080 | `debug-leftover` | warning | 1 | Leftover console.log or debugger statement. |
+| Rule | Name | Severity | Weight | Languages | Catches |
+| --- | --- | --- | --- | --- | --- |
+| SL001 | `elision-comment` | error | 8 | ts, py, rs | Elision comment: the agent truncated code ("... rest of code unchanged"). |
+| SL002 | `chat-residue` | error | 8 | ts, py, rs | Assistant chat text left in the code ("Here's the updated...", "Certainly!"). |
+| SL003 | `markdown-fence` | error | 8 | ts, py, rs | Markdown code fence (```) inside a source file. |
+| SL004 | `placeholder-secret` | error | 6 | ts, py, rs | Placeholder credential or value in a string literal. |
+| SL010 | `swallowed-error` | error | 7 | ts, py, rs | Empty catch, a catch that only logs and carries on, or (Rust) `let _ =` on a call, `.ok();`, `Err(_) => {}`: the error disappears. |
+| SL011 | `bare-except` | error | 6 | py | Bare except: also catches KeyboardInterrupt and SystemExit. |
+| SL012 | `broad-except` | warning | 2 | py | except Exception: broad handlers tend to hide bugs. |
+| SL020 | `type-escape` | error | 5 | ts, rs | Type-system escape hatch (as any, as unknown as T, @ts-ignore; unsafe without a SAFETY comment). |
+| SL021 | `explicit-any` | warning | 1 | ts, py | Explicit any / Any type. |
+| SL022 | `blanket-suppression` | warning | 3 | ts, py, rs | Suppression without a specific rule (eslint-disable, # type: ignore, # noqa, crate-wide #![allow(...)]). |
+| SL030 | `stub-body` | error | 6 | ts, py, rs | Unimplemented function (pass, NotImplementedError, throw new Error('Not implemented'), todo!(), unimplemented!()). |
+| SL040 | `obvious-comment` | warning | 1 | ts, py, rs | The comment restates the next line of code. |
+| SL041 | `narrative-comment` | warning | 2 | ts, py, rs | Narrative or diff-anchored comment ("Now we...", "Step 1:", "Added error handling"). |
+| SL042 | `hedging-comment` | warning | 3 | ts, py, rs | Comment admitting a shortcut ("for now", "should work", "in a real app..."). |
+| SL043 | `todo-left` | warning | 1 | ts, py, rs | TODO/FIXME/HACK/XXX without a ticket reference. |
+| SL044 | `commented-out-code` | warning | 2 | ts, py, rs | Block of commented-out code. |
+| SL045 | `comment-density` | warning | 3 | ts, py, rs | Line-comment density far above normal for the file size. |
+| SL050 | `pass-through-wrapper` | warning | 3 | ts, py, rs | Function that only forwards its arguments to a sibling function. |
+| SL051 | `single-impl-interface` | warning | 3 | ts, py, rs | I-prefixed interface, abstract class, ABC or trait with a single implementation. |
+| SL052 | `generic-name` | warning | 1 | ts, py, rs | Filler name (processData, handleData, result2). |
+| SL053 | `long-function` | warning | 3 | ts, py, rs | Function longer than 60 lines (the dominant smell in agent-written code). |
+| SL054 | `defensive-overcheck` | warning | 2 | py | isinstance/None check on a parameter already typed as non-optional. |
+| SL060 | `duplicate-block` | warning | 4 | ts, py, rs | Block of 6+ lines duplicated elsewhere in the scanned code. |
+| SL070 | `undeclared-import` | error | 6 | ts, py, rs | Import of a package not declared in package.json, requirements/pyproject or Cargo.toml: possibly hallucinated (slopsquatting). |
+| SL080 | `debug-leftover` | warning | 1 | ts, rs | Leftover console.log, debugger statement or dbg!(). |
 
-Fixes and the upstream linter rule for each are in [docs/rules.md](docs/rules.md). Test files skip the rules that are noise there (mocks, fixtures, deliberate `try/catch`).
+Fixes and the upstream linter rule for each (ESLint, Ruff, Clippy) are in [docs/rules.md](docs/rules.md). Test files skip the rules that are noise there (mocks, fixtures, deliberate `try/catch`).
 
 ## The Slop Score
 
@@ -155,15 +157,18 @@ Density normalizes by size, so five errors in 50 lines weigh more than in 5,000.
 | high | 50–75 |
 | critical | 75–100 |
 
-The constant 160 is calibrated so that mature, human-written code lands in the *low* band:
+The constant 160 is calibrated so that mature, human-written code lands in the *low* band or below:
 
 | Code | Lines | Errors | Warnings | Score |
 | --- | --- | --- | --- | --- |
 | [encode/httpx](https://github.com/encode/httpx) (Python) | 6,220 | 0 | 119 | 22.4 low |
 | [nestjs/nest](https://github.com/nestjs/nest) `packages/` (TypeScript) | 156,856 | 210 | 1,947 | 14.6 low |
+| [BurntSushi/ripgrep](https://github.com/BurntSushi/ripgrep) (Rust) | 39,448 | 6 | 162 | 9.1 clean |
+| sloplens itself (Rust) | 3,323 | 0 | 0 | 0.0 clean |
 | `tests/fixtures/ts-sloppy` | 55 | 10 | 13 | 82.6 critical |
 | `tests/fixtures/py-sloppy` | 31 | 6 | 9 | 67.5 high |
-| `tests/fixtures/*-clean` | 12–24 | 0 | 0 | 0.0 clean |
+| `tests/fixtures/rs-sloppy` | 46 | 10 | 9 | 82.6 critical |
+| `tests/fixtures/*-clean` | 12–47 | 0 | 0 | 0.0 clean |
 
 ## Configuration
 
@@ -193,7 +198,7 @@ try { optionalWarmup(); } catch {}
 
 ## How it works
 
-Each file is parsed with tree-sitter (Python, TypeScript, TSX/JavaScript). Rules run on the syntax tree, so strings and comments are never mistaken for code. Comment rules use classifiers for elision, chat residue, narration, hedging, and restating the next line. Cross-file passes find duplicate blocks, interfaces with a single implementation, and imports missing from `package.json`, `requirements*.txt` or `pyproject.toml` (monorepo workspaces and tsconfig path aliases included). The same input always produces the same score: no model runs at scan time.
+Each file is parsed with tree-sitter (Python, TypeScript, TSX/JavaScript, Rust). Rules run on the syntax tree, so strings and comments are never mistaken for code. Comment rules use classifiers for elision, chat residue, narration, hedging, and restating the next line. Cross-file passes find duplicate blocks, interfaces with a single implementation, and imports missing from `package.json`, `requirements*.txt`, `pyproject.toml` or `Cargo.toml` (monorepo workspaces, Cargo workspaces and tsconfig path aliases included). In Rust, `#[cfg(test)]` modules and `#[test]` functions count as test code. The same input always produces the same score: no model runs at scan time.
 
 ## Related tools
 

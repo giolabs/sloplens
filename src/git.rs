@@ -11,9 +11,7 @@ fn git(args: &[&str], cwd: &Path) -> Option<String> {
         .current_dir(cwd)
         .output()
         .ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 pub fn toplevel(cwd: &Path) -> Option<PathBuf> {
@@ -43,33 +41,22 @@ pub fn added_lines(
     let mut cur: Option<PathBuf> = None;
     for line in out.lines() {
         if let Some(name) = line.strip_prefix("+++ ") {
-            cur = name
-                .strip_prefix("b/")
-                .map(|n| top.join(n))
-                .and_then(|p| p.canonicalize().ok());
+            cur = name.strip_prefix("b/").map(|n| top.join(n)).and_then(|p| p.canonicalize().ok());
             if let Some(c) = &cur {
                 result.entry(c.clone()).or_default();
             }
         } else if line.starts_with("@@") {
-            let (Some(c), Some(plus)) =
-                (&cur, line.split_whitespace().find(|t| t.starts_with('+')))
-            else {
+            let (Some(c), Some(plus)) = (&cur, line.split_whitespace().find(|t| t.starts_with('+'))) else {
                 continue;
             };
             let mut it = plus[1..].split(',');
             let start: usize = it.next().and_then(|s| s.parse().ok()).unwrap_or(0);
             let count: usize = it.next().and_then(|s| s.parse().ok()).unwrap_or(1);
-            result
-                .entry(c.clone())
-                .or_default()
-                .extend(start..start + count);
+            result.entry(c.clone()).or_default().extend(start..start + count);
         }
     }
     if untracked {
-        for name in git(&["ls-files", "--others", "--exclude-standard"], cwd)
-            .unwrap_or_default()
-            .lines()
-        {
+        for name in git(&["ls-files", "--others", "--exclude-standard"], cwd).unwrap_or_default().lines() {
             let p = top.join(name);
             if let (Ok(c), Ok(text)) = (p.canonicalize(), std::fs::read_to_string(&p)) {
                 result.insert(c, (1..=text.lines().count().max(1)).collect());

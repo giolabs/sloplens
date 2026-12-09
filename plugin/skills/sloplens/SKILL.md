@@ -1,6 +1,6 @@
 ---
 name: sloplens
-description: Measure and remove AI slop in TypeScript/JavaScript and Python with sloplens (0-100 Slop Score, ESLint-style findings, linter insights). Use when the user asks to audit or measure slop, get a slop score, clean up AI-generated code, set up the sloplens gate in CI or pre-commit, or when a sloplens hook blocked your edit or your task close.
+description: Measure and remove AI slop in TypeScript/JavaScript, Python and Rust with sloplens (0-100 Slop Score, ESLint-style findings, linter insights). Use when the user asks to audit or measure slop, get a slop score, clean up AI-generated code, set up the sloplens gate in CI or pre-commit, or when a sloplens hook blocked your edit or your task close.
 ---
 
 # sloplens
@@ -36,7 +36,7 @@ sloplens <path> --format json         # machine-readable, includes a fix per fin
 
 Report: the Slop Score and band, the top 3 categories, the hotspot files, and the "Linter insights" block (which ESLint/Ruff rules to enable). Summarize by rule when there are more than 15 findings instead of pasting them all.
 
-Bands: 0-10 clean · 10-25 low · 25-50 moderate · 50-75 high · 75-100 critical. Mature human-written code (httpx, NestJS) scores 15-22.
+Bands: 0-10 clean · 10-25 low · 25-50 moderate · 50-75 high · 75-100 critical. Mature human-written code (httpx, NestJS, ripgrep) scores 9-22.
 
 ### Clean
 

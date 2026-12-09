@@ -6,9 +6,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-- 25 rules across AI artifacts, error handling, types, stubs, comments, design, duplication, dependencies and debug leftovers, for TypeScript, JavaScript and Python.
-- tree-sitter parsing for Python, TypeScript and TSX/JavaScript.
-- Slop Score (0–100), normalized per KLOC and calibrated against httpx and NestJS.
+- 25 rules across AI artifacts, error handling, types, stubs, comments, design, duplication, dependencies and debug leftovers, for TypeScript, JavaScript, Python and Rust.
+- tree-sitter parsing for Python, TypeScript, TSX/JavaScript and Rust.
+- Slop Score (0–100), normalized per KLOC and calibrated against httpx, NestJS and ripgrep. sloplens scores 0.0 on its own source.
 - Output formats: stylish, JSON, Markdown and SARIF 2.1.0, with linter insights.
 - `--diff`, `--staged` and `--max-score` for pull requests and pre-commit.
 - `.sloplens.json` configuration and `sloplens-ignore` suppression comments.

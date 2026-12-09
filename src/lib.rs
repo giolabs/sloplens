@@ -44,7 +44,8 @@ static RX_TEST_PATH: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// Rules that are noise in test code (mocks, fixtures, deliberate try/catch).
-const TEST_SKIP: &[RuleId] = &[
+pub(crate) const TEST_SKIP: &[RuleId] = &[
+    RuleId::SL004,
     RuleId::SL020,
     RuleId::SL021,
     RuleId::SL010,
@@ -61,11 +62,7 @@ pub fn is_test_path(path: &str) -> bool {
 }
 
 pub fn rel(path: &Path, root: &Path) -> String {
-    let p = path
-        .strip_prefix(root)
-        .unwrap_or(path)
-        .to_string_lossy()
-        .replace('\\', "/");
+    let p = path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/");
     p.strip_prefix("./").map(str::to_string).unwrap_or(p)
 }
 
@@ -82,11 +79,7 @@ pub type LineFilter = Option<HashMap<PathBuf, HashSet<usize>>>;
 
 fn exclude_set(cfg: &Config) -> GlobSet {
     let mut b = GlobSetBuilder::new();
-    for p in DEFAULT_EXCLUDE
-        .iter()
-        .map(|s| s.to_string())
-        .chain(cfg.exclude.iter().cloned())
-    {
+    for p in DEFAULT_EXCLUDE.iter().map(|s| s.to_string()).chain(cfg.exclude.iter().cloned()) {
         if let Ok(g) = Glob::new(&p) {
             b.add(g);
         }
@@ -111,8 +104,7 @@ pub fn discover(paths: &[PathBuf], root: &Path, cfg: &Config) -> Vec<PathBuf> {
         }
         for e in ignore::WalkBuilder::new(p).hidden(false).build().flatten() {
             let fp = e.path();
-            if !e.file_type().is_some_and(|t| t.is_file())
-                || analyze::Lang::from_path(&fp.to_string_lossy()).is_none()
+            if !e.file_type().is_some_and(|t| t.is_file()) || analyze::Lang::from_path(&fp.to_string_lossy()).is_none()
             {
                 continue;
             }
@@ -135,47 +127,22 @@ fn suppressed(lines: &[String], f: &Finding) -> bool {
             return false;
         };
         let rest = text[pos + marker.len()..].trim();
-        let codes: Vec<&str> = rest
-            .split([',', ' '])
-            .filter(|s| !s.is_empty() && !s.starts_with("--") && *s != "*/")
-            .collect();
-        codes.is_empty()
-            || codes
-                .iter()
-                .any(|c| c.eq_ignore_ascii_case(&id) || *c == name)
+        let codes: Vec<&str> =
+            rest.split([',', ' ']).filter(|s| !s.is_empty() && !s.starts_with("--") && *s != "*/").collect();
+        codes.is_empty() || codes.iter().any(|c| c.eq_ignore_ascii_case(&id) || *c == name)
     };
-    if lines
-        .iter()
-        .take(5)
-        .any(|l| l.contains("sloplens-ignore-file"))
-    {
+    if lines.iter().take(5).any(|l| l.contains("sloplens-ignore-file")) {
         return true;
     }
-    let cur = lines
-        .get(f.line.wrapping_sub(1))
-        .map(String::as_str)
-        .unwrap_or("");
-    let prev = if f.line >= 2 {
-        lines.get(f.line - 2).map(String::as_str).unwrap_or("")
-    } else {
-        ""
-    };
+    let cur = lines.get(f.line.wrapping_sub(1)).map(String::as_str).unwrap_or("");
+    let prev = if f.line >= 2 { lines.get(f.line - 2).map(String::as_str).unwrap_or("") } else { "" };
     hit(cur, "sloplens-ignore-line") || hit(prev, "sloplens-ignore-next-line")
 }
 
-pub fn run_scan(
-    paths: &[PathBuf],
-    root: &Path,
-    cfg: &Config,
-    filter: &LineFilter,
-) -> Vec<FileReport> {
+pub fn run_scan(paths: &[PathBuf], root: &Path, cfg: &Config, filter: &LineFilter) -> Vec<FileReport> {
     let mut files = discover(paths, root, cfg);
     if let Some(f) = filter {
-        files.retain(|p| {
-            p.canonicalize()
-                .map(|c| f.contains_key(&c))
-                .unwrap_or(false)
-        });
+        files.retain(|p| p.canonicalize().map(|c| f.contains_key(&c)).unwrap_or(false));
     }
     let mut ctx = Context::new(root);
     let mut analyses = BTreeMap::new();
@@ -196,20 +163,13 @@ pub fn run_scan(
 
     let mut reports = Vec::new();
     for (key, a) in analyses {
-        let keep_lines = filter.as_ref().and_then(|m| {
-            Path::new(&key)
-                .canonicalize()
-                .ok()
-                .and_then(|c| m.get(&c).cloned())
-        });
+        let keep_lines =
+            filter.as_ref().and_then(|m| Path::new(&key).canonicalize().ok().and_then(|c| m.get(&c).cloned()));
         let is_test = is_test_path(&key);
         let mut seen = HashSet::new();
         let mut kept: Vec<Finding> = Vec::new();
         for mut f in a.findings {
-            if cfg.ignored(f.rule)
-                || suppressed(&a.lines, &f)
-                || (is_test && TEST_SKIP.contains(&f.rule))
-            {
+            if cfg.ignored(f.rule) || suppressed(&a.lines, &f) || (is_test && TEST_SKIP.contains(&f.rule)) {
                 continue;
             }
             if let Some(k) = &keep_lines
@@ -234,13 +194,7 @@ pub fn run_scan(
         kept.sort_by_key(|f| (f.line, f.col));
         let loc = keep_lines.as_ref().map(|k| k.len().max(1)).unwrap_or(a.loc);
         let score = score::score(kept.iter().map(|f| f.weight).sum(), loc);
-        reports.push(FileReport {
-            path: key,
-            lang: a.lang.short(),
-            loc,
-            score,
-            findings: kept,
-        });
+        reports.push(FileReport { path: key, lang: a.lang.short(), loc, score, findings: kept });
     }
     reports
 }
@@ -278,10 +232,7 @@ pub fn summarize(reports: &[FileReport]) -> Summary {
         files: reports.len(),
         loc,
         errors: all.iter().filter(|f| f.severity == Severity::Error).count(),
-        warnings: all
-            .iter()
-            .filter(|f| f.severity == Severity::Warning)
-            .count(),
+        warnings: all.iter().filter(|f| f.severity == Severity::Warning).count(),
         weighted_points: points,
         by_rule,
         by_category,

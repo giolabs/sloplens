@@ -22,6 +22,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
+      - name: sloplens on its own source (must be clean)
+        run: cargo run --release -q -- . --fail-on warning --no-color
 
   test:
     strategy:
