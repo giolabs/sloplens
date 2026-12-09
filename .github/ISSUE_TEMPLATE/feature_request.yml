@@ -1,0 +1,22 @@
+name: New rule or feature
+description: Propose a new slop pattern, language or capability
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The slop or problem
+      description: What do agents produce that sloplens should catch, or what can't you do today?
+    validations:
+      required: true
+  - type: textarea
+    id: examples
+    attributes:
+      label: Examples
+      description: A sloppy snippet and the clean version, if this is a new rule.
+      render: text
+  - type: textarea
+    id: false-positives
+    attributes:
+      label: Where it could misfire
+      description: Legitimate code that looks similar. This decides whether it becomes an error or a warning.

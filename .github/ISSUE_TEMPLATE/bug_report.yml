@@ -1,0 +1,40 @@
+name: Bug report
+description: A crash, a wrong score, broken output, or a hook that misbehaves
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The command you ran and, if possible, a small repository or snippet that triggers it.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: sloplens version
+      description: Output of `sloplens --version`
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where it runs
+      options:
+        - CLI
+        - Claude Code plugin (hooks)
+        - GitHub Action
+        - Other CI
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: macOS 15 / Ubuntu 24.04 / Windows 11

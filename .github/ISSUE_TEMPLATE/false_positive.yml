@@ -1,0 +1,40 @@
+name: False positive or missed slop
+description: sloplens flagged good code, or missed slop it should catch
+labels: ["rules"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What happened
+      options:
+        - False positive (flagged code that is fine)
+        - False negative (missed slop)
+    validations:
+      required: true
+  - type: input
+    id: rule
+    attributes:
+      label: Rule
+      description: ID or name, for example SL050 or pass-through-wrapper
+      placeholder: SL050
+  - type: textarea
+    id: snippet
+    attributes:
+      label: Minimal snippet
+      description: The smallest code that reproduces it. Remove anything private.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why the result is wrong
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: sloplens version
+      description: Output of `sloplens --version`
+    validations:
+      required: true

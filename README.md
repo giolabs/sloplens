@@ -46,7 +46,7 @@ sloplens turns those findings into a gate: it measures slop per thousand lines, 
 cargo install --git https://github.com/giolabs/sloplens
 ```
 
-Prebuilt binaries for Linux, macOS and Windows are attached to each [release](https://github.com/giolabs/sloplens/releases). From source: `cargo build --release` (Rust 1.90+).
+Prebuilt binaries for Linux, macOS and Windows are attached to each [release](https://github.com/giolabs/sloplens/releases), with a SHA-256 checksum and a build provenance attestation. Verify one with `gh attestation verify <file> --repo giolabs/sloplens` (see [SECURITY.md](SECURITY.md)). From source: `cargo build --release` (Rust 1.90+).
 
 ## Usage
 
@@ -210,10 +210,12 @@ sloplens detects symptoms, not intent. A low score does not prove good design, a
 
 ## Contributing
 
-Bug reports with a minimal snippet, and false positives from real code, are the most useful contributions. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Bug reports with a minimal snippet, and false positives from real code, are the most useful contributions. Every change goes through a reviewed pull request; [CONTRIBUTING.md](CONTRIBUTING.md) describes the flow. Report security problems privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option.
 
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this project by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.
+
+The licenses cover the code. They do not grant permission to use the sloplens name or logo to identify a different product.

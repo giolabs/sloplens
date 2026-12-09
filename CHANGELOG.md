@@ -13,4 +13,5 @@ All notable changes to this project are documented here. The format follows [Kee
 - `--diff`, `--staged` and `--max-score` for pull requests and pre-commit.
 - `.sloplens.json` configuration and `sloplens-ignore` suppression comments.
 - Claude Code hook modes (`--hook post-tool-use`, `--hook stop`) and a Claude Code plugin with a marketplace manifest.
-- GitHub Action and release workflow with prebuilt binaries for Linux, macOS and Windows.
+- GitHub Action and release workflow with prebuilt binaries for Linux, macOS and Windows, SHA-256 checksums and build provenance attestations.
+- Contribution flow, code of conduct, security policy, issue and pull request templates, CODEOWNERS and Dependabot.
