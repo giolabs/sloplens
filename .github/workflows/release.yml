@@ -13,7 +13,18 @@ jobs:
     permissions:
       contents: write
     steps:
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --draft
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Hand-written notes in .github/release-notes/<tag>.md win; otherwise GitHub generates them.
+      - name: Create draft release
+        run: |
+          notes=".github/release-notes/$GITHUB_REF_NAME.md"
+          if [ -f "$notes" ]; then
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "sloplens $GITHUB_REF_NAME" --notes-file "$notes" --draft
+          else
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "sloplens $GITHUB_REF_NAME" --generate-notes --draft
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
 
