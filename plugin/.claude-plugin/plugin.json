@@ -1,7 +1,7 @@
 {
   "name": "sloplens",
   "displayName": "sloplens",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Blocks AI slop while Claude Code writes it: a deterministic linter with a 0-100 Slop Score that runs on every edit and before a task can close, plus /sloplens commands for reports, fixes and setup.",
   "author": {
     "name": "Giolabs",
