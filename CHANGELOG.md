@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `install.sh` (Linux, macOS) and `install.ps1` (Windows) download the release binary, verify its SHA-256 checksum and install it without a Rust toolchain.
+
+### Changed
+
+- The Claude Code hooks also look for the binary in `~/.local/bin`.
+
 ## [0.2.0] - 2026-12-09
 
 ### Added
