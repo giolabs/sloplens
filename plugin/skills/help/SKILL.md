@@ -24,6 +24,6 @@ Answer in the user's language, in this order and briefly:
    | `/sloplens:pr` | Quality section for a pull request |
 
    You can also just ask, for example "revisá el slop de mis cambios".
-5. **Status line.** Run `sloplens --version`; if it fails, say the hooks are inactive and give the install command `cargo install --git https://github.com/giolabs/sloplens`.
+5. **Status line.** Run `sloplens --version`; if it fails, say the hooks are inactive and give the install command `curl -fsSL https://raw.githubusercontent.com/giolabs/sloplens/main/install.sh | sh` (Windows: see https://github.com/giolabs/sloplens#install).
 
 Links: README https://github.com/giolabs/sloplens · all codes https://github.com/giolabs/sloplens/blob/main/docs/rules.md

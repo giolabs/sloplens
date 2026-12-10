@@ -7,7 +7,7 @@ allowed-tools: Bash(sloplens:*), Bash(git rev-parse:*), Bash(git merge-base:*), 
 
 # Review the slop
 
-1. **Check the binary.** Run `sloplens --version`. If it fails, tell the user the plugin needs the binary (`cargo install --git https://github.com/giolabs/sloplens`) and stop.
+1. **Check the binary.** Run `sloplens --version`. If it fails, tell the user the plugin needs the binary (`curl -fsSL https://raw.githubusercontent.com/giolabs/sloplens/main/install.sh | sh` (Windows: see https://github.com/giolabs/sloplens#install)) and stop.
 2. **Pick the scope.**
    - If `$ARGUMENTS` names a path or a `--diff` ref, use it.
    - Otherwise review the branch's changes: find the base with `git merge-base HEAD origin/main` (or `main`, `master`) and use `--diff <base>`. If HEAD is the base itself or there is no git, scan the whole project.

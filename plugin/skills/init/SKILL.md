@@ -10,7 +10,7 @@ Talk to the user in their language. Ask with the AskUserQuestion tool so they an
 
 ## 1. Look before asking
 
-1. `sloplens --version`. If it fails, stop and give the install command: `cargo install --git https://github.com/giolabs/sloplens`.
+1. `sloplens --version`. If it fails, stop and give the install command: `curl -fsSL https://raw.githubusercontent.com/giolabs/sloplens/main/install.sh | sh` (Windows: see https://github.com/giolabs/sloplens#install).
 2. Read what already exists: `.sloplens.json`, `.sloplens-baseline.json`, `CLAUDE.md` (or `.claude/CLAUDE.md`), `.github/workflows/`, `.git/hooks/pre-commit`. If sloplens is already set up, say what is there and only ask about what is missing or what the user wants to change.
 3. Measure today's state: `sloplens . --no-baseline --format json`. Keep the score, band, error and warning counts and the top three categories.
 4. Tell the user in two or three lines what you found, for example: "The project scores 41.2 (moderate) today: 12 errors, 58 warnings, mostly error handling and comments."

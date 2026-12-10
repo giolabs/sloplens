@@ -42,8 +42,25 @@ sloplens turns those findings into a gate: it measures slop per thousand lines, 
 
 ## Install
 
+macOS and Linux (glibc 2.39 or newer, such as Ubuntu 24.04 or Debian 13):
+
 ```bash
-cargo install --git https://github.com/giolabs/sloplens
+curl -fsSL https://raw.githubusercontent.com/giolabs/sloplens/main/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/giolabs/sloplens/main/install.ps1 | iex
+```
+
+Both scripts download the latest release binary, check its SHA-256 checksum and install it to `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\sloplens`, added to your user `PATH`). Run them again to upgrade. Set `SLOPLENS_VERSION` (for example `v0.2.0`) to pin a release and `SLOPLENS_INSTALL_DIR` to change the directory.
+
+Other ways:
+
+```bash
+mise use -g github:giolabs/sloplens                          # release binary through mise
+cargo install --git https://github.com/giolabs/sloplens   # build from source
 ```
 
 Prebuilt binaries for Linux, macOS and Windows are attached to each [release](https://github.com/giolabs/sloplens/releases), with a SHA-256 checksum and a build provenance attestation. Verify one with `gh attestation verify <file> --repo giolabs/sloplens` (see [SECURITY.md](SECURITY.md)). From source: `cargo build --release` (Rust 1.90+).

@@ -1,19 +1,21 @@
 #!/bin/sh
 # Locate the sloplens binary and forward the hook to it.
-# Lookup order: $SLOPLENS_BIN, sloplens on PATH, ~/.cargo/bin/sloplens.
+# Lookup order: $SLOPLENS_BIN, sloplens on PATH, ~/.local/bin/sloplens, ~/.cargo/bin/sloplens.
 # When it is missing the hook does nothing (exit 0) so a session never breaks;
-# install it with `cargo install --git https://github.com/giolabs/sloplens` (see README).
+# see https://github.com/giolabs/sloplens#install for the install commands.
 
 bin="${SLOPLENS_BIN:-}"
 if [ -z "$bin" ]; then
   bin=$(command -v sloplens 2>/dev/null || true)
 fi
-if [ -z "$bin" ] && [ -x "$HOME/.cargo/bin/sloplens" ]; then
-  bin="$HOME/.cargo/bin/sloplens"
-fi
+for dir in "$HOME/.local/bin" "$HOME/.cargo/bin"; do
+  if [ -z "$bin" ] && [ -x "$dir/sloplens" ]; then
+    bin="$dir/sloplens"
+  fi
+done
 if [ -z "$bin" ]; then
   cat >/dev/null  # drain the hook input
-  echo "sloplens: binary not found; install it with 'cargo install --git https://github.com/giolabs/sloplens' (hooks are inactive)" >&2
+  echo "sloplens: binary not found; install it from https://github.com/giolabs/sloplens#install (hooks are inactive)" >&2
   exit 0
 fi
 exec "$bin" "$@"
